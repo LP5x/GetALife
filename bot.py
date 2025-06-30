@@ -2,6 +2,7 @@ import discord
 from discord.ext import commands, tasks
 from datetime import datetime, timedelta
 import json
+import math
 import os
 import aiohttp
 from dotenv import load_dotenv
