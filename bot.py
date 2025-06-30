@@ -77,9 +77,32 @@ async def salary(ctx):
 
 @bot.command()
 async def balance(ctx):
-    data = get_user_data(ctx.author.id)
-    stocks_info = "\n".join([f"{symbol.upper()}: ${amount:.2f}" for symbol, amount in data['stocks'].items()]) or "None"
-    await ctx.send(f"Wallet: ${data['wallet']:.2f}\nBank: ${data['bank']:.2f}\nFD: ${data['fd']:.2f}\nStocks:\n{stocks_info}")
+    user_id = str(ctx.author.id)
+    data = get_user_data(user_id)
+
+    wallet = data.get("wallet", 0.0)
+    bank = data.get("bank", 0.0)
+    fd = data.get("fd", 0.0)
+
+    # Format stock holdings correctly
+    if data['stocks']:
+        stocks_info = "\n".join([
+            f"{symbol.upper()}: {info['amount']} units, Invested: ${info['invested']:.2f}"
+            for symbol, info in data['stocks'].items()
+        ])
+    else:
+        stocks_info = "None"
+
+    message = (
+        f"**Your Balance:**\n"
+        f"💵 Wallet: ${wallet:.2f}\n"
+        f"🏦 Bank: ${bank:.2f}\n"
+        f"📈 Fixed Deposit: ${fd:.2f}\n"
+        f"📊 Stocks:\n{stocks_info}"
+    )
+
+    await ctx.send(message)
+
 
 @bot.command()
 async def deposit_bank(ctx, amount: float):
@@ -250,46 +273,49 @@ async def leaderboard(ctx):
     
 @bot.command()
 async def portfolio(ctx):
-    data = get_user_data(ctx.author.id)
-    if not data['stocks']:
+    user_id = str(ctx.author.id)
+    data = get_user_data(user_id)
+
+    if not data["stocks"]:
         await ctx.send("You don't own any stocks.")
         return
 
     message = "**📊 Your Portfolio:**\n"
+    total_current_value = 0
     total_invested = 0
-    total_value = 0
 
-    async with aiohttp.ClientSession() as session:
-        for symbol, amount in data['stocks'].items():
-            url = f'https://finnhub.io/api/v1/quote?symbol={symbol}&token={FINNHUB_API_KEY}'
-            async with session.get(url) as resp:
-                result = await resp.json()
-                price = result.get('c')
-                if not price:
-                    continue
+    for symbol, info in data["stocks"].items():
+        amount = info['amount']
+        invested = info['invested']
 
-                # Simulate shares = invested / old price, current value = shares * new price
-                shares = amount / price if price != 0 else 0
-                current_value = shares * price
-                gain_loss = current_value - amount
-                percent = (gain_loss / amount) * 100 if amount else 0
+        # Get real-time price (assuming get_stock_price returns a float)
+        price = get_stock_price(symbol)
+        current_value = amount * price
+        gain_loss = current_value - invested
+        gain_loss_percent = (gain_loss / invested) * 100 if invested else 0
 
-                total_invested += amount
-                total_value += current_value
+        total_current_value += current_value
+        total_invested += invested
 
-                message += f"\n**{symbol.upper()}**\n"
-                message += f"> Invested: `${amount:.2f}`\n"
-                message += f"> Current: `${current_value:.2f}`\n"
-                message += f"> Change: `${gain_loss:+.2f}` ({percent:+.2f}%)\n"
+        message += (
+            f"\n**{symbol.upper()}**:\n"
+            f"• Amount: {amount:.4f} units\n"
+            f"• Invested: ${invested:.2f}\n"
+            f"• Current Value: ${current_value:.2f}\n"
+            f"• Gain/Loss: ${gain_loss:.2f} ({gain_loss_percent:+.2f}%)\n"
+        )
 
-    net_gain = total_value - total_invested
-    percent_gain = (net_gain / total_invested) * 100 if total_invested else 0
-    message += f"\n**💼 Total Gain/Loss: `${net_gain:+.2f}` ({percent_gain:+.2f}%)**"
+    overall_gain_loss = total_current_value - total_invested
+    overall_percent = (overall_gain_loss / total_invested) * 100 if total_invested else 0
+
+    message += (
+        f"\n**📈 Total Invested**: ${total_invested:.2f}"
+        f"\n**💰 Current Value**: ${total_current_value:.2f}"
+        f"\n**📊 Overall Gain/Loss**: ${overall_gain_loss:.2f} ({overall_percent:+.2f}%)"
+    )
 
     await ctx.send(message)
-
-
-
+    
 @tasks.loop(hours=24)
 async def apply_fd_interest():
     all_data = load_data()
