@@ -148,6 +148,7 @@ async def invest(ctx, symbol: str, amount: float):
     if data['wallet'] < amount:
         await ctx.send("Insufficient wallet balance.")
         return
+
     url = f'https://finnhub.io/api/v1/quote?symbol={symbol.upper()}&token={FINNHUB_API_KEY}'
     async with aiohttp.ClientSession() as session:
         async with session.get(url) as resp:
@@ -157,26 +158,65 @@ async def invest(ctx, symbol: str, amount: float):
                 if price:
                     data['wallet'] -= amount
                     symbol = symbol.upper()
-                    data['stocks'][symbol] = data['stocks'].get(symbol, 0) + amount
+                    if symbol not in data['stocks']:
+                        data['stocks'][symbol] = {"invested": 0.0, "shares": 0.0}
+                    data['stocks'][symbol]['invested'] += amount
+                    data['stocks'][symbol]['shares'] += amount / price
                     update_user_data(ctx.author.id, data)
-                    await ctx.send(f"Invested ${amount} in {symbol} at ${price}.")
+                    await ctx.send(f"Invested ${amount:.2f} in {symbol} at ${price:.2f} per share.")
                 else:
                     await ctx.send("Invalid stock symbol.")
             else:
                 await ctx.send("Error fetching stock data.")
 
+
 @bot.command()
-async def sell(ctx, symbol: str):
-    data = get_user_data(ctx.author.id)
+async def sell(ctx, symbol: str, shares: float):
     symbol = symbol.upper()
-    if symbol not in data['stocks'] or data['stocks'][symbol] <= 0:
-        await ctx.send(f"You don't own any shares of {symbol}.")
+    data = get_user_data(ctx.author.id)
+
+    if symbol not in data['stocks'] or data['stocks'][symbol]['shares'] < shares:
+        await ctx.send(f"You don't own enough shares of {symbol} to sell {shares}.")
         return
-    amount = data['stocks'][symbol]
-    data['wallet'] += amount
-    del data['stocks'][symbol]
-    update_user_data(ctx.author.id, data)
-    await ctx.send(f"Sold all ${amount:.2f} of {symbol} and added to wallet.")
+
+    url = f'https://finnhub.io/api/v1/quote?symbol={symbol}&token={FINNHUB_API_KEY}'
+    async with aiohttp.ClientSession() as session:
+        async with session.get(url) as resp:
+            if resp.status != 200:
+                await ctx.send("Error fetching stock data.")
+                return
+            result = await resp.json()
+            price = result.get('c')
+            if not price:
+                await ctx.send("Invalid stock symbol.")
+                return
+
+            stock = data['stocks'][symbol]
+            total_shares = stock['shares']
+            invested_total = stock['invested']
+
+            proportion = shares / total_shares
+            value_now = shares * price
+            invested_part = invested_total * proportion
+            gain = value_now - invested_part
+            gain_percent = (gain / invested_part * 100) if invested_part else 0
+
+            # Update user data
+            data['wallet'] += value_now
+            stock['shares'] -= shares
+            stock['invested'] -= invested_part
+
+            if stock['shares'] <= 0:
+                del data['stocks'][symbol]
+
+            update_user_data(ctx.author.id, data)
+
+            await ctx.send(
+                f"Sold {shares:.2f} shares of {symbol} at ${price:.2f} each.\n"
+                f"> Value: `${value_now:.2f}`\n"
+                f"> Gain/Loss: `${gain:+.2f}` ({gain_percent:+.2f}%)"
+            )
+
 
 @bot.command()
 async def leaderboard(ctx):
@@ -207,6 +247,48 @@ async def leaderboard(ctx):
         embed.add_field(name=f"#{i} - {name}", value=f"Net Worth: ${net:,.2f}", inline=False)
 
     await ctx.send(embed=embed)
+    
+@bot.command()
+async def portfolio(ctx):
+    data = get_user_data(ctx.author.id)
+    if not data['stocks']:
+        await ctx.send("You don't own any stocks.")
+        return
+
+    message = "**📊 Your Portfolio:**\n"
+    total_invested = 0
+    total_value = 0
+
+    async with aiohttp.ClientSession() as session:
+        for symbol, amount in data['stocks'].items():
+            url = f'https://finnhub.io/api/v1/quote?symbol={symbol}&token={FINNHUB_API_KEY}'
+            async with session.get(url) as resp:
+                result = await resp.json()
+                price = result.get('c')
+                if not price:
+                    continue
+
+                # Simulate shares = invested / old price, current value = shares * new price
+                shares = amount / price if price != 0 else 0
+                current_value = shares * price
+                gain_loss = current_value - amount
+                percent = (gain_loss / amount) * 100 if amount else 0
+
+                total_invested += amount
+                total_value += current_value
+
+                message += f"\n**{symbol.upper()}**\n"
+                message += f"> Invested: `${amount:.2f}`\n"
+                message += f"> Current: `${current_value:.2f}`\n"
+                message += f"> Change: `${gain_loss:+.2f}` ({percent:+.2f}%)\n"
+
+    net_gain = total_value - total_invested
+    percent_gain = (net_gain / total_invested) * 100 if total_invested else 0
+    message += f"\n**💼 Total Gain/Loss: `${net_gain:+.2f}` ({percent_gain:+.2f}%)**"
+
+    await ctx.send(message)
+
+
 
 @tasks.loop(hours=24)
 async def apply_fd_interest():
