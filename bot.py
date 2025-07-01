@@ -362,4 +362,12 @@ async def on_ready():
     apply_fd_interest.start()
     print(f"Bot is ready. Logged in as {bot.user}")
 
+
+@bot.event
+async def on_ready():
+    await bot.tree.sync()  
+    apply_fd_interest.start()
+    print(f"Bot is ready. Logged in as {bot.user}")
+
+
 bot.run(TOKEN)
