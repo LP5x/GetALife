@@ -64,16 +64,16 @@ async def salary(ctx):
 
     if data['last_salary_time']:
         last_time = datetime.fromisoformat(data['last_salary_time'])
-        if now - last_time < timedelta(hours=24):
-            remaining = timedelta(hours=24) - (now - last_time)
+        if now - last_time < timedelta(hours=12):
+            remaining = timedelta(hours=12) - (now - last_time)
             await ctx.send(f"You already claimed your salary. Try again in {remaining}.")
             return
-        if now - last_time <= timedelta(hours=48):
+        if now - last_time <= timedelta(hours=15):
             data['streak'] += 1
         else:
-            data['streak'] = 1
+            data['streak'] = 0
     else:
-        data['streak'] = 1
+        data['streak'] = 0
 
     base_salary = 1000
     bonus = data['streak'] * 50
@@ -81,7 +81,7 @@ async def salary(ctx):
     data['wallet'] += total
     data['last_salary_time'] = now.isoformat()
     update_user_data(user_id, data)
-    await ctx.send(f"You received ${total} (${base_salary} + ${bonus} streak bonus). Streak: {data['streak']} day(s).")
+    await ctx.send(f"You received ${total} (${base_salary} + ${bonus} streak bonus). Streak: {data['streak']} streak(s).")
 
 
 @bot.command()
