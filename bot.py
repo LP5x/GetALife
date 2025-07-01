@@ -285,37 +285,54 @@ async def portfolio(ctx):
     total_current_value = 0
     total_invested = 0
 
-    for symbol, info in data["stocks"].items():
-        amount = info['amount']
-        invested = info['invested']
+    async with aiohttp.ClientSession() as session:
+        for symbol, info in data["stocks"].items():
+            shares = info['shares']
+            invested = info['invested']
 
-        # Get real-time price (assuming get_stock_price returns a float)
-        price = get_stock_price(symbol)
-        current_value = amount * price
-        gain_loss = current_value - invested
-        gain_loss_percent = (gain_loss / invested) * 100 if invested else 0
+            try:
+                url = f'https://finnhub.io/api/v1/quote?symbol={symbol.upper()}&token={FINNHUB_API_KEY}'
+                async with session.get(url) as resp:
+                    if resp.status != 200:
+                        await ctx.send(f"Error fetching data for {symbol}")
+                        continue
+                    result = await resp.json()
+                    price = result.get('c')
+                    if not price:
+                        await ctx.send(f"No data found for {symbol}")
+                        continue
 
-        total_current_value += current_value
-        total_invested += invested
+                current_value = shares * price
+                gain_loss = current_value - invested
+                gain_loss_percent = (gain_loss / invested) * 100 if invested else 0
 
-        message += (
-            f"\n**{symbol.upper()}**:\n"
-            f"• Amount: {amount:.4f} units\n"
-            f"• Invested: ${invested:.2f}\n"
-            f"• Current Value: ${current_value:.2f}\n"
-            f"• Gain/Loss: ${gain_loss:.2f} ({gain_loss_percent:+.2f}%)\n"
-        )
+                total_current_value += current_value
+                total_invested += invested
 
-    overall_gain_loss = total_current_value - total_invested
-    overall_percent = (overall_gain_loss / total_invested) * 100 if total_invested else 0
+                message += (
+                    f"\n**{symbol.upper()}**:\n"
+                    f"• Shares: {shares:.4f}\n"
+                    f"• Invested: ${invested:.2f}\n"
+                    f"• Price: ${price:.2f}\n"
+                    f"• Value: ${current_value:.2f}\n"
+                    f"• Gain/Loss: ${gain_loss:+.2f} ({gain_loss_percent:+.2f}%)\n"
+                )
+
+            except Exception as e:
+                await ctx.send(f"Error processing {symbol}: {e}")
+                continue
+
+    overall_gain = total_current_value - total_invested
+    overall_percent = (overall_gain / total_invested) * 100 if total_invested else 0
 
     message += (
         f"\n**📈 Total Invested**: ${total_invested:.2f}"
         f"\n**💰 Current Value**: ${total_current_value:.2f}"
-        f"\n**📊 Overall Gain/Loss**: ${overall_gain_loss:.2f} ({overall_percent:+.2f}%)"
+        f"\n**📊 Overall Gain/Loss**: ${overall_gain:.2f} ({overall_percent:+.2f}%)"
     )
 
     await ctx.send(message)
+
     
 @tasks.loop(hours=24)
 async def apply_fd_interest():
