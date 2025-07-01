@@ -1,5 +1,6 @@
 import discord
 from discord.ext import commands, tasks
+from discord import app_commands
 from datetime import datetime, timedelta
 import json
 import math
@@ -11,9 +12,15 @@ TOKEN = os.getenv("DISCORD_BOT_TOKEN")
 FINNHUB_API_KEY = os.getenv("FINNHUB_API_KEY")
 
 
+
 intents = discord.Intents.default()
 intents.message_content = True
 bot = commands.Bot(command_prefix='!', intents=intents)
+
+# Add a simple slash command (application command) example
+@bot.tree.command(name="hello", description="Say hello with a slash command!")
+async def hello(interaction: discord.Interaction):
+    await interaction.response.send_message(f"Hello, {interaction.user.mention}!")
 
 DATA_FILE = 'users_data.json'
 if not os.path.exists(DATA_FILE):
@@ -76,9 +83,10 @@ async def salary(ctx):
     update_user_data(user_id, data)
     await ctx.send(f"You received ${total} (${base_salary} + ${bonus} streak bonus). Streak: {data['streak']} day(s).")
 
+
 @bot.command()
 async def balance(ctx):
-    user_id = str(ctx.author.id)
+    user_id = ctx.author.id
     data = get_user_data(user_id)
 
     wallet = data.get("wallet", 0.0)
@@ -86,9 +94,9 @@ async def balance(ctx):
     fd = data.get("fd", 0.0)
 
     # Format stock holdings correctly
-    if data['stocks']:
+    if data.get('stocks'):
         stocks_info = "\n".join([
-            f"{symbol.upper()}: {info['amount']} units, Invested: ${info['invested']:.2f}"
+            f"{symbol.upper()}: {info.get('shares', 0):.4f} shares, Invested: ${info.get('invested', 0):.2f}"
             for symbol, info in data['stocks'].items()
         ])
     else:
@@ -357,17 +365,11 @@ async def apply_fd_interest():
                 data['bank_interest_timestamp'] = now.isoformat()
     save_data(all_data)
 
-@bot.event
-async def on_ready():
-    apply_fd_interest.start()
-    print(f"Bot is ready. Logged in as {bot.user}")
-
 
 @bot.event
 async def on_ready():
-    await bot.tree.sync()  
+    await bot.tree.sync()  # Sync slash commands with Discord
     apply_fd_interest.start()
     print(f"Bot is ready. Logged in as {bot.user}")
-
 
 bot.run(TOKEN)
