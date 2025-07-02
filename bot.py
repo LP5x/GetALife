@@ -608,17 +608,8 @@ async def apply_fd_interest():
     all_data = load_data()
     now = datetime.utcnow()
     for user_id, data in all_data.items():
-        # FD interest for each FD
-        fds = data.get("fds", [])
-        for fd in fds:
-            if fd.get("matured", False):
-                continue
-            start = datetime.fromisoformat(fd["start"])
-            duration = fd["duration"]
-            rate = fd["rate"]
-            elapsed = (now - start).days
-            if elapsed >= duration:
-                fd["matured"] = True
+        # FD interest: nothing to do, FDs are handled at creation/withdrawal now
+        # This block is kept for compatibility and future logic if needed
         # Bank interest
         if data['bank'] > 0:
             last_bank_ts = data.get('bank_interest_timestamp')
