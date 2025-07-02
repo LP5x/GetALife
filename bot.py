@@ -100,24 +100,6 @@ async def stock_tracking_loop():
             except Exception as e:
                 continue
     save_tracked_stocks(tracked)
-import discord
-from discord.ext import commands, tasks
-from discord import app_commands
-from datetime import datetime, timedelta
-import json
-import math
-import os
-import aiohttp
-from dotenv import load_dotenv
-load_dotenv()
-TOKEN = os.getenv("DISCORD_BOT_TOKEN")
-FINNHUB_API_KEY = os.getenv("FINNHUB_API_KEY")
-
-
-
-intents = discord.Intents.default()
-intents.message_content = True
-bot = commands.Bot(command_prefix='!', intents=intents)
 
 
 
@@ -728,7 +710,7 @@ async def portfolio_slash(interaction: discord.Interaction):
 
 @bot.event
 
-def on_ready():
+async def on_ready():
     import asyncio
     async def sync_and_start():
         await bot.tree.sync()
