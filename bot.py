@@ -348,20 +348,27 @@ async def deposit_fd(ctx, amount: float, duration: int = 7):
     if duration < 1 or duration > 365:
         await ctx.send("Duration must be between 1 and 365 days.")
         return
-    data['wallet'] -= amount
-    rate = 0.05
-    final_payout = amount * ((1 + rate) ** duration)
+    # Interest rate by duration
+    if duration < 30:
+        rate = 0.05
+    elif duration < 60:
+        rate = 0.07
+    else:
+        rate = 0.10
+    now = datetime.utcnow()
+    mature_time = now + timedelta(days=duration)
     fd_obj = {
         "amount": amount,
-        "start": datetime.utcnow().isoformat(),
+        "interestRate": rate,
         "duration": duration,
-        "rate": rate,
-        "final_payout": final_payout,
-        "matured": False
+        "startTime": now.isoformat(),
+        "matureTime": mature_time.isoformat(),
+        "isWithdrawn": False
     }
+    data['wallet'] -= amount
     data.setdefault("fds", []).append(fd_obj)
     update_user_data(ctx.author.id, data)
-    await ctx.send(f"Deposited ${amount} into a {duration}-day FD at 5%/day. Final payout: ${final_payout:.2f}")
+    await ctx.send(f"FD created: ${amount} for {duration}d at {rate*100:.2f}%/day. Matures on {mature_time.date()}.")
 
 @bot.command()
 async def withdraw_fd(ctx):
@@ -372,27 +379,45 @@ async def withdraw_fd(ctx):
         return
     now = datetime.utcnow()
     matured_total = 0
-    remaining_fds = []
     withdrawn_fds = []
     for fd in fds:
-        start = datetime.fromisoformat(fd["start"])
-        duration = fd["duration"]
-        if not fd.get("matured", False) and (now - start).days >= duration:
-            matured_total += fd.get("final_payout", fd["amount"] * ((1 + fd["rate"]) ** duration))
-            fd["matured"] = True
-            withdrawn_fds.append(fd)
-        else:
-            remaining_fds.append(fd)
+        if fd.get("isWithdrawn", False):
+            continue
+        mature_time = datetime.fromisoformat(fd["matureTime"])
+        if now >= mature_time:
+            payout = fd["amount"] * ((1 + fd["interestRate"]) ** fd["duration"])
+            matured_total += payout
+            fd["isWithdrawn"] = True
+            withdrawn_fds.append({**fd, "payout": payout})
     if matured_total == 0:
-        await ctx.send("No FDs have matured yet. Check your balance for time left.")
+        await ctx.send("No FDs have matured yet. Check your status for time left.")
         return
-    data["fds"] = remaining_fds
-    data["wallet"] += matured_total
+    data['wallet'] += matured_total
     update_user_data(ctx.author.id, data)
     msg = f"Withdrew ${matured_total:.2f} from matured FDs.\n"
     for i, fd in enumerate(withdrawn_fds, 1):
-        msg += f"FD#{i}: ${fd['amount']:.2f} → ${fd.get('final_payout', fd['amount'] * ((1 + fd['rate']) ** fd['duration'])):.2f} ({fd['duration']}d @ {fd['rate']*100:.2f}%/d)\n"
+        msg += f"FD#{i}: ${fd['amount']:.2f} → ${fd['payout']:.2f} ({fd['duration']}d @ {fd['interestRate']*100:.2f}%/d)\n"
     await ctx.send(msg)
+@bot.command()
+async def fd_status(ctx):
+    data = get_user_data(ctx.author.id)
+    fds = data.get("fds", [])
+    if not fds or all(fd.get("isWithdrawn", False) for fd in fds):
+        await ctx.send("No active FDs.")
+        return
+    now = datetime.utcnow()
+    lines = []
+    for i, fd in enumerate(fds):
+        if fd.get("isWithdrawn", False):
+            continue
+        mature_time = datetime.fromisoformat(fd["matureTime"])
+        time_left = mature_time - now
+        days_left = max(0, (mature_time - now).days)
+        lines.append(f"FD#{i+1}: ${fd['amount']:.2f} | {fd['duration']}d @ {fd['interestRate']*100:.2f}%/d | {days_left}d left")
+    if lines:
+        await ctx.send("\n".join(lines))
+    else:
+        await ctx.send("No active FDs.")
 
 @bot.command()
 async def stock(ctx, symbol: str):
@@ -722,20 +747,27 @@ async def deposit_fd_slash(interaction: discord.Interaction, amount: float, dura
     if duration < 1 or duration > 365:
         await interaction.response.send_message("Duration must be between 1 and 365 days.", ephemeral=True)
         return
-    data['wallet'] -= amount
-    rate = 0.05
-    final_payout = amount * ((1 + rate) ** duration)
+    # Interest rate by duration
+    if duration < 30:
+        rate = 0.05
+    elif duration < 60:
+        rate = 0.07
+    else:
+        rate = 0.10
+    now = datetime.utcnow()
+    mature_time = now + timedelta(days=duration)
     fd_obj = {
         "amount": amount,
-        "start": datetime.utcnow().isoformat(),
+        "interestRate": rate,
         "duration": duration,
-        "rate": rate,
-        "final_payout": final_payout,
-        "matured": False
+        "startTime": now.isoformat(),
+        "matureTime": mature_time.isoformat(),
+        "isWithdrawn": False
     }
+    data['wallet'] -= amount
     data.setdefault("fds", []).append(fd_obj)
     update_user_data(interaction.user.id, data)
-    await interaction.response.send_message(f"Deposited ${amount} into a {duration}-day FD at 5%/day. Final payout: ${final_payout:.2f}", ephemeral=True)
+    await interaction.response.send_message(f"FD created: ${amount} for {duration}d at {rate*100:.2f}%/day. Matures on {mature_time.date()}.", ephemeral=True)
 
 @bot.tree.command(name="withdraw_fd", description="Withdraw all money from fixed deposit to wallet")
 async def withdraw_fd_slash(interaction: discord.Interaction):
@@ -746,27 +778,44 @@ async def withdraw_fd_slash(interaction: discord.Interaction):
         return
     now = datetime.utcnow()
     matured_total = 0
-    remaining_fds = []
     withdrawn_fds = []
     for fd in fds:
-        start = datetime.fromisoformat(fd["start"])
-        duration = fd["duration"]
-        if not fd.get("matured", False) and (now - start).days >= duration:
-            matured_total += fd.get("final_payout", fd["amount"] * ((1 + fd["rate"]) ** duration))
-            fd["matured"] = True
-            withdrawn_fds.append(fd)
-        else:
-            remaining_fds.append(fd)
+        if fd.get("isWithdrawn", False):
+            continue
+        mature_time = datetime.fromisoformat(fd["matureTime"])
+        if now >= mature_time:
+            payout = fd["amount"] * ((1 + fd["interestRate"]) ** fd["duration"])
+            matured_total += payout
+            fd["isWithdrawn"] = True
+            withdrawn_fds.append({**fd, "payout": payout})
     if matured_total == 0:
-        await interaction.response.send_message("No FDs have matured yet. Check your balance for time left.", ephemeral=True)
+        await interaction.response.send_message("No FDs have matured yet. Check your status for time left.", ephemeral=True)
         return
-    data["fds"] = remaining_fds
-    data["wallet"] += matured_total
+    data['wallet'] += matured_total
     update_user_data(interaction.user.id, data)
     msg = f"Withdrew ${matured_total:.2f} from matured FDs.\n"
     for i, fd in enumerate(withdrawn_fds, 1):
-        msg += f"FD#{i}: ${fd['amount']:.2f} → ${fd.get('final_payout', fd['amount'] * ((1 + fd['rate']) ** fd['duration'])):.2f} ({fd['duration']}d @ {fd['rate']*100:.2f}%/d)\n"
+        msg += f"FD#{i}: ${fd['amount']:.2f} → ${fd['payout']:.2f} ({fd['duration']}d @ {fd['interestRate']*100:.2f}%/d)\n"
     await interaction.response.send_message(msg, ephemeral=True)
+@bot.tree.command(name="fd_status", description="Show all active (non-withdrawn) FDs and time remaining until maturity.")
+async def fd_status_slash(interaction: discord.Interaction):
+    data = get_user_data(interaction.user.id)
+    fds = data.get("fds", [])
+    if not fds or all(fd.get("isWithdrawn", False) for fd in fds):
+        await interaction.response.send_message("No active FDs.", ephemeral=True)
+        return
+    now = datetime.utcnow()
+    lines = []
+    for i, fd in enumerate(fds):
+        if fd.get("isWithdrawn", False):
+            continue
+        mature_time = datetime.fromisoformat(fd["matureTime"])
+        days_left = max(0, (mature_time - now).days)
+        lines.append(f"FD#{i+1}: ${fd['amount']:.2f} | {fd['duration']}d @ {fd['interestRate']*100:.2f}%/d | {days_left}d left")
+    if lines:
+        await interaction.response.send_message("\n".join(lines), ephemeral=True)
+    else:
+        await interaction.response.send_message("No active FDs.", ephemeral=True)
 
 @bot.tree.command(name="stock", description="Get the current price of a stock symbol")
 @app_commands.describe(symbol="Stock symbol (e.g. AAPL)")
