@@ -28,10 +28,24 @@ intents.message_content = True
 bot = commands.Bot(command_prefix='!', intents=intents, help_command=None)
 
 # --- ADMIN SLASH COMMANDS ---
+# List of allowed role names for admin commands (edit as needed)
+ALLOWED_ADMIN_ROLES = ["Moderator", "Owner"]  # Only these roles can use admin slash commands
+
+def has_allowed_role(interaction: discord.Interaction):
+    if not interaction.guild:
+        return False
+    member = interaction.guild.get_member(interaction.user.id)
+    if not member:
+        return False
+    for role in member.roles:
+        if role.name in ALLOWED_ADMIN_ROLES:
+            return True
+    return False
+
 @bot.tree.command(name="give_money", description="[Admin] Give money to any user (wallet)")
 @app_commands.describe(user="User to give money to", amount="Amount to give")
 async def give_money_slash(interaction: discord.Interaction, user: discord.User, amount: float):
-    if str(interaction.user.id) != ADMIN_ID:
+    if not has_allowed_role(interaction):
         await interaction.response.send_message("You are not authorized to use this command.", ephemeral=True)
         return
     if amount <= 0:
@@ -51,7 +65,7 @@ async def give_money_slash(interaction: discord.Interaction, user: discord.User,
 @bot.tree.command(name="give_stock", description="[Admin] Give stock shares to any user")
 @app_commands.describe(user="User to give stock to", symbol="Stock symbol", shares="Number of shares to give")
 async def give_stock_slash(interaction: discord.Interaction, user: discord.User, symbol: str, shares: float):
-    if str(interaction.user.id) != ADMIN_ID:
+    if not has_allowed_role(interaction):
         await interaction.response.send_message("You are not authorized to use this command.", ephemeral=True)
         return
     if shares <= 0:
@@ -1082,6 +1096,14 @@ async def portfolio_slash(interaction: discord.Interaction):
 async def on_ready():
     import asyncio
     async def sync_and_start():
+        # --- FORCE GUILD SYNC FOR INSTANT SLASH COMMAND UPDATES ---
+        GUILD_ID = 940506967741460521  # Set to your actual server's ID
+        try:
+            await bot.tree.sync(guild=discord.Object(id=GUILD_ID))
+            print(f"Synced slash commands to guild {GUILD_ID}.")
+        except Exception as e:
+            print(f"Guild sync failed: {e}")
+        # Also keep global sync for other servers
         await bot.tree.sync()
         print("Synced global slash commands.")
         apply_fd_interest.start()
