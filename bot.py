@@ -15,7 +15,10 @@ intents = discord.Intents.default()
 intents.message_content = True
 bot = commands.Bot(command_prefix='!', intents=intents)
 
-TRACKED_STOCKS_FILE = os.path.join('data', 'tracked_stocks.json')
+DATA_DIR = os.path.join(os.path.dirname(__file__), 'data')
+if not os.path.exists(DATA_DIR):
+    os.makedirs(DATA_DIR)
+TRACKED_STOCKS_FILE = os.path.join(DATA_DIR, 'tracked_stocks.json')
 def load_tracked_stocks():
     if not os.path.exists(TRACKED_STOCKS_FILE):
         with open(TRACKED_STOCKS_FILE, 'w') as f:
@@ -122,10 +125,7 @@ bot = commands.Bot(command_prefix='!', intents=intents)
 async def hello(interaction: discord.Interaction):
     await interaction.response.send_message(f"Hello, {interaction.user.mention}!")
 
-DATA_DIR = 'data'
 DATA_FILE = os.path.join(DATA_DIR, 'users_data.json')
-if not os.path.exists(DATA_DIR):
-    os.makedirs(DATA_DIR)
 if not os.path.exists(DATA_FILE):
     with open(DATA_FILE, 'w') as f:
         json.dump({}, f)
