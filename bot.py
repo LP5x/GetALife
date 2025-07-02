@@ -123,12 +123,11 @@ def get_user_data(user_id):
     user_ref = db.reference(f'users/{user_id}')
     user_data = user_ref.get()
 
-    # If no data exists or it's missing required fields, initialize them
+    # New FD structure: list of FDs per user
     default_data = {
         "wallet": 0,
         "bank": 0,
-        "fd": 0,
-        "fd_timestamp": None,
+        "fds": [],  # List of FD dicts: {amount, start, duration, rate, matured}
         "last_salary_time": None,
         "stocks": {},
         "bank_interest_timestamp": None,
@@ -138,12 +137,23 @@ def get_user_data(user_id):
     if not user_data:
         user_data = default_data
     else:
-        # Ensure all keys exist
+        # Migrate old FD fields if present
+        if "fd" in user_data and user_data["fd"] > 0:
+            fd_obj = {
+                "amount": user_data["fd"],
+                "start": user_data.get("fd_timestamp", datetime.utcnow().isoformat()),
+                "duration": 7,  # default 7 days
+                "rate": 0.05,   # default 5% per day
+                "matured": False
+            }
+            user_data.setdefault("fds", []).append(fd_obj)
+            user_data["fd"] = 0
+            user_data["fd_timestamp"] = None
         for key, value in default_data.items():
             if key not in user_data:
                 user_data[key] = value
 
-    user_ref.set(user_data)  # Ensure data is saved with complete structure
+    user_ref.set(user_data)
     return user_data
 
 def update_user_data(user_id, user_data):
@@ -193,7 +203,29 @@ async def balance(ctx):
 
     wallet = data.get("wallet", 0.0)
     bank = data.get("bank", 0.0)
-    fd = data.get("fd", 0.0)
+    fds = data.get("fds", [])
+
+    # FD summary
+    if fds:
+        fd_lines = []
+        now = datetime.utcnow()
+        for i, fd in enumerate(fds):
+            start = datetime.fromisoformat(fd["start"])
+            duration = fd["duration"]
+            rate = fd["rate"]
+            matured = fd.get("matured", False)
+            elapsed = (now - start).days
+            time_left = duration - elapsed
+            # Calculate current value
+            if elapsed > 0:
+                current = fd["amount"] * ((1 + rate) ** min(elapsed, duration))
+            else:
+                current = fd["amount"]
+            status = "Matured" if matured or time_left <= 0 else f"{time_left}d left"
+            fd_lines.append(f"FD#{i+1}: ${fd['amount']:.2f} → ${current:.2f} ({duration}d @ {rate*100:.2f}%/d) [{status}]")
+        fd_info = "\n".join(fd_lines)
+    else:
+        fd_info = "None"
 
     # Format stock holdings correctly
     if data.get('stocks'):
@@ -208,7 +240,7 @@ async def balance(ctx):
         f"**Your Balance:**\n"
         f"💵 Wallet: ${wallet:.2f}\n"
         f"🏦 Bank: ${bank:.2f}\n"
-        f"📈 Fixed Deposit: ${fd:.2f}\n"
+        f"📈 Fixed Deposits:\n{fd_info}\n"
         f"📊 Stocks:\n{stocks_info}"
     )
 
@@ -244,23 +276,46 @@ async def deposit_fd(ctx, amount: float):
         await ctx.send("Insufficient wallet balance.")
         return
     data['wallet'] -= amount
-    data['fd'] += amount
-    data['fd_timestamp'] = datetime.utcnow().isoformat()
+    # Default FD: 7 days, 5% per day
+    fd_obj = {
+        "amount": amount,
+        "start": datetime.utcnow().isoformat(),
+        "duration": 7,
+        "rate": 0.05,
+        "matured": False
+    }
+    data.setdefault("fds", []).append(fd_obj)
     update_user_data(ctx.author.id, data)
-    await ctx.send(f"Deposited ${amount} into FD.")
+    await ctx.send(f"Deposited ${amount} into a 7-day FD at 5%/day.")
 
 @bot.command()
 async def withdraw_fd(ctx):
     data = get_user_data(ctx.author.id)
-    if data['fd'] <= 0:
-        await ctx.send("You have no money in FD.")
+    fds = data.get("fds", [])
+    if not fds:
+        await ctx.send("You have no FDs.")
         return
-    amount = data['fd']
-    data['wallet'] += amount
-    data['fd'] = 0
-    data['fd_timestamp'] = None
+    now = datetime.utcnow()
+    matured_total = 0
+    new_fds = []
+    for fd in fds:
+        start = datetime.fromisoformat(fd["start"])
+        duration = fd["duration"]
+        rate = fd["rate"]
+        elapsed = (now - start).days
+        if elapsed >= duration and not fd.get("matured", False):
+            # Matured, pay out
+            matured_total += fd["amount"] * ((1 + rate) ** duration)
+            fd["matured"] = True
+        else:
+            new_fds.append(fd)
+    if matured_total == 0:
+        await ctx.send("No FDs have matured yet. Check your balance for time left.")
+        return
+    data["fds"] = new_fds
+    data["wallet"] += matured_total
     update_user_data(ctx.author.id, data)
-    await ctx.send(f"Withdrew ${amount:.2f} from FD.")
+    await ctx.send(f"Withdrew ${matured_total:.2f} from matured FDs.")
 
 @bot.command()
 async def stock(ctx, symbol: str):
@@ -449,12 +504,18 @@ async def apply_fd_interest():
     all_data = load_data()
     now = datetime.utcnow()
     for user_id, data in all_data.items():
-        if data['fd'] > 0 and data['fd_timestamp']:
-            last_ts = datetime.fromisoformat(data['fd_timestamp'])
-            days = (now - last_ts).days
-            if days > 0:
-                data['fd'] *= (1.05) ** days
-                data['fd_timestamp'] = now.isoformat()
+        # FD interest for each FD
+        fds = data.get("fds", [])
+        for fd in fds:
+            if fd.get("matured", False):
+                continue
+            start = datetime.fromisoformat(fd["start"])
+            duration = fd["duration"]
+            rate = fd["rate"]
+            elapsed = (now - start).days
+            if elapsed >= duration:
+                fd["matured"] = True
+        # Bank interest
         if data['bank'] > 0:
             last_bank_ts = data.get('bank_interest_timestamp')
             if last_bank_ts:
