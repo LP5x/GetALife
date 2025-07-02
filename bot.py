@@ -16,8 +16,6 @@ FINNHUB_API_KEY = os.getenv("FINNHUB_API_KEY")
 import firebase_admin
 from firebase_admin import credentials, db
 
- 
-
 # Initialize Firebase only if not already initialized
 cred = credentials.Certificate("firebaseshit.json")
 if not firebase_admin._apps:
@@ -92,23 +90,6 @@ async def give_stock(ctx, user: discord.Member, symbol: str, shares: float):
     data['stocks'][symbol]['shares'] += shares
     update_user_data(user.id, data)
     await ctx.send(f"Gave {shares:.4f} shares of {symbol} to {user.mention}.")
-import os
-import aiohttp
-from dotenv import load_dotenv
-load_dotenv()
-TOKEN = os.getenv("DISCORD_BOT_TOKEN")
-FINNHUB_API_KEY = os.getenv("FINNHUB_API_KEY")
-import firebase_admin
-from firebase_admin import credentials, db
-
-cred = credentials.Certificate("firebaseshit.json")  
-firebase_admin.initialize_app(cred, {
-    "databaseURL": "https://getalife-discord-default-rtdb.asia-southeast1.firebasedatabase.app"  
-})
-
-intents = discord.Intents.default()
-intents.message_content = True
-bot = commands.Bot(command_prefix='!', intents=intents, help_command=None)
 # Custom help command
 @bot.command(name="help")
 async def help_command(ctx):
@@ -1097,3 +1078,4 @@ async def on_ready():
     asyncio.create_task(sync_and_start())
 
 bot.run(TOKEN)
+
