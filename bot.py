@@ -470,51 +470,65 @@ async def apply_fd_interest():
 # --- SLASH COMMANDS START ---
 @bot.tree.command(name="salary", description="Claim your salary (12h cooldown, streak bonus)")
 async def salary_slash(interaction: discord.Interaction):
-    user_id = interaction.user.id
-    data = get_user_data(user_id)
-    now = datetime.utcnow()
-    if data['last_salary_time']:
-        last_time = datetime.fromisoformat(data['last_salary_time'])
-        if now - last_time < timedelta(hours=12):
-            remaining = timedelta(hours=12) - (now - last_time)
-            await interaction.response.send_message(f"You already claimed your salary. Try again in {remaining}.", ephemeral=True)
-            return
-        if now - last_time <= timedelta(hours=15):
-            data['streak'] += 1
+    try:
+        user_id = interaction.user.id
+        data = get_user_data(user_id)
+        now = datetime.utcnow()
+        if data['last_salary_time']:
+            last_time = datetime.fromisoformat(data['last_salary_time'])
+            if now - last_time < timedelta(hours=12):
+                remaining = timedelta(hours=12) - (now - last_time)
+                await interaction.response.send_message(f"You already claimed your salary. Try again in {remaining}.", ephemeral=True)
+                return
+            if now - last_time <= timedelta(hours=15):
+                data['streak'] += 1
+            else:
+                data['streak'] = 0
         else:
             data['streak'] = 0
-    else:
-        data['streak'] = 0
-    base_salary = 1000
-    bonus = data['streak'] * 50
-    total = base_salary + bonus
-    data['wallet'] += total
-    data['last_salary_time'] = now.isoformat()
-    update_user_data(user_id, data)
-    await interaction.response.send_message(f"You received ${total} (${base_salary} + ${bonus} streak bonus). Streak: {data['streak']} streak(s).", ephemeral=True)
+        base_salary = 1000
+        bonus = data['streak'] * 50
+        total = base_salary + bonus
+        data['wallet'] += total
+        data['last_salary_time'] = now.isoformat()
+        update_user_data(user_id, data)
+        await interaction.response.send_message(f"You received ${total} (${base_salary} + ${bonus} streak bonus). Streak: {data['streak']} streak(s).", ephemeral=True)
+    except Exception as e:
+        print(f"Error in /salary: {e}")
+        try:
+            await interaction.response.send_message("An error occurred while processing your request.", ephemeral=True)
+        except:
+            pass
 
 @bot.tree.command(name="balance", description="Show your wallet, bank, FD, and stocks balance")
 async def balance_slash(interaction: discord.Interaction):
-    user_id = interaction.user.id
-    data = get_user_data(user_id)
-    wallet = data.get("wallet", 0.0)
-    bank = data.get("bank", 0.0)
-    fd = data.get("fd", 0.0)
-    if data.get('stocks'):
-        stocks_info = "\n".join([
-            f"{symbol.upper()}: {info.get('shares', 0):.4f} shares, Invested: ${info.get('invested', 0):.2f}"
-            for symbol, info in data['stocks'].items()
-        ])
-    else:
-        stocks_info = "None"
-    message = (
-        f"**Your Balance:**\n"
-        f"💵 Wallet: ${wallet:.2f}\n"
-        f"🏦 Bank: ${bank:.2f}\n"
-        f"📈 Fixed Deposit: ${fd:.2f}\n"
-        f"📊 Stocks:\n{stocks_info}"
-    )
-    await interaction.response.send_message(message, ephemeral=True)
+    try:
+        user_id = interaction.user.id
+        data = get_user_data(user_id)
+        wallet = data.get("wallet", 0.0)
+        bank = data.get("bank", 0.0)
+        fd = data.get("fd", 0.0)
+        if data.get('stocks'):
+            stocks_info = "\n".join([
+                f"{symbol.upper()}: {info.get('shares', 0):.4f} shares, Invested: ${info.get('invested', 0):.2f}"
+                for symbol, info in data['stocks'].items()
+            ])
+        else:
+            stocks_info = "None"
+        message = (
+            f"**Your Balance:**\n"
+            f"💵 Wallet: ${wallet:.2f}\n"
+            f"🏦 Bank: ${bank:.2f}\n"
+            f"📈 Fixed Deposit: ${fd:.2f}\n"
+            f"📊 Stocks:\n{stocks_info}"
+        )
+        await interaction.response.send_message(message, ephemeral=True)
+    except Exception as e:
+        print(f"Error in /balance: {e}")
+        try:
+            await interaction.response.send_message("An error occurred while processing your request.", ephemeral=True)
+        except:
+            pass
 
 @bot.tree.command(name="deposit_bank", description="Deposit money from wallet to bank")
 @app_commands.describe(amount="Amount to deposit")
