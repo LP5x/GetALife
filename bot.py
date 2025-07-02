@@ -1,3 +1,84 @@
+# --- ADMIN COMMANDS FOR Affan (Your friendly neighbourhood celestial) ---
+ADMIN_ID = "727786733500104715"
+
+import discord
+from discord.ext import commands, tasks
+from discord import app_commands
+from datetime import datetime, timedelta
+import json
+import math
+import os
+import aiohttp
+from dotenv import load_dotenv
+load_dotenv()
+TOKEN = os.getenv("DISCORD_BOT_TOKEN")
+FINNHUB_API_KEY = os.getenv("FINNHUB_API_KEY")
+import firebase_admin
+from firebase_admin import credentials, db
+
+# --- ADMIN SLASH COMMANDS ---
+@bot.tree.command(name="give_money", description="[Admin] Give money to any user (wallet)")
+@app_commands.describe(user="User to give money to", amount="Amount to give")
+async def give_money_slash(interaction: discord.Interaction, user: discord.Member, amount: float):
+    if str(interaction.user.id) != ADMIN_ID:
+        await interaction.response.send_message("You are not authorized to use this command.", ephemeral=True)
+        return
+    if amount <= 0:
+        await interaction.response.send_message("Amount must be positive.", ephemeral=True)
+        return
+    data = get_user_data(user.id)
+    data['wallet'] += amount
+    update_user_data(user.id, data)
+    await interaction.response.send_message(f"Gave ${amount:.2f} to {user.mention} (wallet).", ephemeral=True)
+
+@bot.tree.command(name="give_stock", description="[Admin] Give stock shares to any user")
+@app_commands.describe(user="User to give stock to", symbol="Stock symbol", shares="Number of shares to give")
+async def give_stock_slash(interaction: discord.Interaction, user: discord.Member, symbol: str, shares: float):
+    if str(interaction.user.id) != ADMIN_ID:
+        await interaction.response.send_message("You are not authorized to use this command.", ephemeral=True)
+        return
+    if shares <= 0:
+        await interaction.response.send_message("Shares must be positive.", ephemeral=True)
+        return
+    symbol = symbol.upper()
+    data = get_user_data(user.id)
+    if symbol not in data['stocks']:
+        data['stocks'][symbol] = {"invested": 0.0, "shares": 0.0}
+    data['stocks'][symbol]['shares'] += shares
+    update_user_data(user.id, data)
+    await interaction.response.send_message(f"Gave {shares:.4f} shares of {symbol} to {user.mention}.", ephemeral=True)
+# --- ADMIN COMMANDS FOR Affan ( Your freindly neighbourhood celestial) ---
+# --- ADMIN CLASSIC COMMANDS ---
+@bot.command()
+async def give_money(ctx, user: discord.Member, amount: float):
+    """Admin only: Give money to any user (wallet)."""
+    if str(ctx.author.id) != ADMIN_ID:
+        await ctx.send("You are not authorized to use this command.")
+        return
+    if amount <= 0:
+        await ctx.send("Amount must be positive.")
+        return
+    data = get_user_data(user.id)
+    data['wallet'] += amount
+    update_user_data(user.id, data)
+    await ctx.send(f"Gave ${amount:.2f} to {user.mention} (wallet).")
+
+@bot.command()
+async def give_stock(ctx, user: discord.Member, symbol: str, shares: float):
+    """Admin only: Give stock shares to any user."""
+    if str(ctx.author.id) != ADMIN_ID:
+        await ctx.send("You are not authorized to use this command.")
+        return
+    if shares <= 0:
+        await ctx.send("Shares must be positive.")
+        return
+    symbol = symbol.upper()
+    data = get_user_data(user.id)
+    if symbol not in data['stocks']:
+        data['stocks'][symbol] = {"invested": 0.0, "shares": 0.0}
+    data['stocks'][symbol]['shares'] += shares
+    update_user_data(user.id, data)
+    await ctx.send(f"Gave {shares:.4f} shares of {symbol} to {user.mention}.")
 import discord
 from discord.ext import commands, tasks
 from discord import app_commands
