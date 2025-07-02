@@ -97,26 +97,6 @@ async def stock_tracking_loop():
             except Exception as e:
                 continue
     save_tracked_stocks(tracked)
-import discord
-from discord.ext import commands, tasks
-from discord import app_commands
-from datetime import datetime, timedelta
-import json
-import math
-import os
-import aiohttp
-from dotenv import load_dotenv
-load_dotenv()
-TOKEN = os.getenv("DISCORD_BOT_TOKEN")
-FINNHUB_API_KEY = os.getenv("FINNHUB_API_KEY")
-
-
-
-intents = discord.Intents.default()
-intents.message_content = True
-bot = commands.Bot(command_prefix='!', intents=intents)
-
-
 
 @bot.tree.command(name="hello", description="Say hello with a slash command!")
 async def hello(interaction: discord.Interaction):
@@ -727,7 +707,7 @@ async def portfolio_slash(interaction: discord.Interaction):
 # --- SLASH COMMANDS END ---
 
 @bot.event
-def on_ready():
+async def on_ready():
     bot.tree.add_command(track_stock_slash)
     bot.tree.add_command(salary_slash)
     bot.tree.add_command(balance_slash)
