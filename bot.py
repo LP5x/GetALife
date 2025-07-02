@@ -30,21 +30,27 @@ bot = commands.Bot(command_prefix='!', intents=intents, help_command=None)
 # --- ADMIN SLASH COMMANDS ---
 @bot.tree.command(name="give_money", description="[Admin] Give money to any user (wallet)")
 @app_commands.describe(user="User to give money to", amount="Amount to give")
-async def give_money_slash(interaction: discord.Interaction, user: discord.Member, amount: float):
+async def give_money_slash(interaction: discord.Interaction, user: discord.User, amount: float):
     if str(interaction.user.id) != ADMIN_ID:
         await interaction.response.send_message("You are not authorized to use this command.", ephemeral=True)
         return
     if amount <= 0:
         await interaction.response.send_message("Amount must be positive.", ephemeral=True)
         return
+    # Try to get Member object for mention formatting, fallback to User
+    member = None
+    if interaction.guild:
+        member = interaction.guild.get_member(user.id)
+    if member is None:
+        member = user
     data = get_user_data(user.id)
     data['wallet'] += amount
     update_user_data(user.id, data)
-    await interaction.response.send_message(f"Gave ${amount:.2f} to {user.mention} (wallet).", ephemeral=True)
+    await interaction.response.send_message(f"Gave ${amount:.2f} to {member.mention} (wallet).", ephemeral=True)
 
 @bot.tree.command(name="give_stock", description="[Admin] Give stock shares to any user")
 @app_commands.describe(user="User to give stock to", symbol="Stock symbol", shares="Number of shares to give")
-async def give_stock_slash(interaction: discord.Interaction, user: discord.Member, symbol: str, shares: float):
+async def give_stock_slash(interaction: discord.Interaction, user: discord.User, symbol: str, shares: float):
     if str(interaction.user.id) != ADMIN_ID:
         await interaction.response.send_message("You are not authorized to use this command.", ephemeral=True)
         return
@@ -52,12 +58,18 @@ async def give_stock_slash(interaction: discord.Interaction, user: discord.Membe
         await interaction.response.send_message("Shares must be positive.", ephemeral=True)
         return
     symbol = symbol.upper()
+    # Try to get Member object for mention formatting, fallback to User
+    member = None
+    if interaction.guild:
+        member = interaction.guild.get_member(user.id)
+    if member is None:
+        member = user
     data = get_user_data(user.id)
     if symbol not in data['stocks']:
         data['stocks'][symbol] = {"invested": 0.0, "shares": 0.0}
     data['stocks'][symbol]['shares'] += shares
     update_user_data(user.id, data)
-    await interaction.response.send_message(f"Gave {shares:.4f} shares of {symbol} to {user.mention}.", ephemeral=True)
+    await interaction.response.send_message(f"Gave {shares:.4f} shares of {symbol} to {member.mention}.", ephemeral=True)
 
 # --- ADMIN CLASSIC COMMANDS ---
 @bot.command()
@@ -1078,4 +1090,3 @@ async def on_ready():
     asyncio.create_task(sync_and_start())
 
 bot.run(TOKEN)
-
