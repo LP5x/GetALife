@@ -726,11 +726,15 @@ async def portfolio_slash(interaction: discord.Interaction):
 # --- SLASH COMMANDS END ---
 
 
+
 @bot.event
 async def on_ready():
     import asyncio
     async def sync_and_start():
+        # Clear and re-sync global slash commands to help with Discord cache issues
+        await bot.tree.clear_commands(guild=None)
         await bot.tree.sync()
+        print("Cleared and synced global slash commands.")
         apply_fd_interest.start()
         stock_tracking_loop.start()
         print(f"Bot is ready. Logged in as {bot.user}")
