@@ -10,15 +10,19 @@ from dotenv import load_dotenv
 load_dotenv()
 TOKEN = os.getenv("DISCORD_BOT_TOKEN")
 FINNHUB_API_KEY = os.getenv("FINNHUB_API_KEY")
+import firebase_admin
+from firebase_admin import credentials, db
+
+cred = credentials.Certificate("firebaseshit.json")  
+firebase_admin.initialize_app(cred, {
+    "databaseURL": "https://getalife-discord-default-rtdb.asia-southeast1.firebasedatabase.app"  
+})
 
 intents = discord.Intents.default()
 intents.message_content = True
 bot = commands.Bot(command_prefix='!', intents=intents)
 
-DATA_DIR = os.path.join(os.path.dirname(__file__), 'data')
-if not os.path.exists(DATA_DIR):
-    os.makedirs(DATA_DIR)
-TRACKED_STOCKS_FILE = os.path.join(DATA_DIR, 'tracked_stocks.json')
+TRACKED_STOCKS_FILE = os.path.join('data', 'tracked_stocks.json')
 def load_tracked_stocks():
     if not os.path.exists(TRACKED_STOCKS_FILE):
         with open(TRACKED_STOCKS_FILE, 'w') as f:
@@ -107,39 +111,52 @@ async def stock_tracking_loop():
 async def hello(interaction: discord.Interaction):
     await interaction.response.send_message(f"Hello, {interaction.user.mention}!")
 
+DATA_DIR = 'data'
 DATA_FILE = os.path.join(DATA_DIR, 'users_data.json')
+if not os.path.exists(DATA_DIR):
+    os.makedirs(DATA_DIR)
 if not os.path.exists(DATA_FILE):
     with open(DATA_FILE, 'w') as f:
         json.dump({}, f)
 
-def load_data():
-    with open(DATA_FILE, 'r') as f:
-        return json.load(f)
-
-def save_data(data):
-    with open(DATA_FILE, 'w') as f:
-        json.dump(data, f, indent=4)
-
 def get_user_data(user_id):
-    data = load_data()
-    if str(user_id) not in data:
-        data[str(user_id)] = {
-            "wallet": 0,
-            "bank": 0,
-            "fd": 0,
-            "fd_timestamp": None,
-            "last_salary_time": None,
-            "stocks": {},
-            "bank_interest_timestamp": None,
-            "streak": 0
-        }
-        save_data(data)
-    return data[str(user_id)]
+    user_ref = db.reference(f'users/{user_id}')
+    user_data = user_ref.get()
+
+    # If no data exists or it's missing required fields, initialize them
+    default_data = {
+        "wallet": 0,
+        "bank": 0,
+        "fd": 0,
+        "fd_timestamp": None,
+        "last_salary_time": None,
+        "stocks": {},
+        "bank_interest_timestamp": None,
+        "streak": 0
+    }
+
+    if not user_data:
+        user_data = default_data
+    else:
+        # Ensure all keys exist
+        for key, value in default_data.items():
+            if key not in user_data:
+                user_data[key] = value
+
+    user_ref.set(user_data)  # Ensure data is saved with complete structure
+    return user_data
 
 def update_user_data(user_id, user_data):
-    data = load_data()
-    data[str(user_id)] = user_data
-    save_data(data)
+    ref = db.reference(f'users/{user_id}')
+    ref.set(user_data)
+
+def load_data():
+    return db.reference('users').get() or {}
+
+def save_data(data):
+    db.reference('users').set(data)
+
+
 
 @bot.command()
 async def salary(ctx):
@@ -709,8 +726,19 @@ async def portfolio_slash(interaction: discord.Interaction):
 # --- SLASH COMMANDS END ---
 
 @bot.event
-
 async def on_ready():
+    bot.tree.add_command(track_stock_slash)
+    bot.tree.add_command(salary_slash)
+    bot.tree.add_command(balance_slash)
+    bot.tree.add_command(deposit_bank_slash)
+    bot.tree.add_command(withdraw_bank_slash)
+    bot.tree.add_command(deposit_fd_slash)
+    bot.tree.add_command(withdraw_fd_slash)
+    bot.tree.add_command(stock_slash)
+    bot.tree.add_command(invest_slash)
+    bot.tree.add_command(sell_slash)
+    bot.tree.add_command(leaderboard_slash)
+    bot.tree.add_command(portfolio_slash)
     import asyncio
     async def sync_and_start():
         await bot.tree.sync()
