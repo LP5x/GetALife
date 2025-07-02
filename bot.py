@@ -20,7 +20,77 @@ firebase_admin.initialize_app(cred, {
 
 intents = discord.Intents.default()
 intents.message_content = True
-bot = commands.Bot(command_prefix='!', intents=intents)
+bot = commands.Bot(command_prefix='!', intents=intents, help_command=None)
+# Custom help command
+@bot.command(name="help")
+async def help_command(ctx):
+    embed = discord.Embed(title="GetAlife Bot Help", color=discord.Color.blue())
+    embed.add_field(
+        name="!salary",
+        value="Claim your salary (12h cooldown, streak bonus)",
+        inline=False
+    )
+    embed.add_field(
+        name="!balance",
+        value="Show your wallet, bank, FDs, and stocks balance. FDs show all active and matured deposits.",
+        inline=False
+    )
+    embed.add_field(
+        name="!deposit_bank <amount>",
+        value="Deposit money from wallet to bank.",
+        inline=False
+    )
+    embed.add_field(
+        name="!withdraw_bank <amount>",
+        value="Withdraw money from bank to wallet.",
+        inline=False
+    )
+    embed.add_field(
+        name="!deposit_fd <amount> [duration]",
+        value="Deposit money into a Fixed Deposit. Optionally specify duration in days (default 7, max 365). Example: !deposit_fd 1000 30",
+        inline=False
+    )
+    embed.add_field(
+        name="!withdraw_fd",
+        value="Withdraw all matured FDs to your wallet.",
+        inline=False
+    )
+    embed.add_field(
+        name="!track_stock <symbol>",
+        value="Track a stock in this channel and get price updates.",
+        inline=False
+    )
+    embed.add_field(
+        name="!stock <symbol>",
+        value="Get the current price of a stock symbol.",
+        inline=False
+    )
+    embed.add_field(
+        name="!invest <symbol> <amount>",
+        value="Invest money in a stock.",
+        inline=False
+    )
+    embed.add_field(
+        name="!sell <symbol> <shares>",
+        value="Sell shares of a stock you own.",
+        inline=False
+    )
+    embed.add_field(
+        name="!portfolio",
+        value="Show your stock portfolio and gains/losses.",
+        inline=False
+    )
+    embed.add_field(
+        name="!leaderboard",
+        value="Show the server leaderboard by net worth.",
+        inline=False
+    )
+    embed.add_field(
+        name="/salary, /balance, /deposit_bank, /withdraw_bank, /deposit_fd, /withdraw_fd, /track_stock, /stock, /invest, /sell, /portfolio, /leaderboard",
+        value="All major commands are also available as slash commands! Use /deposit_fd <amount> <duration> for FD.",
+        inline=False
+    )
+    await ctx.send(embed=embed)
 
 TRACKED_STOCKS_FILE = os.path.join('data', 'tracked_stocks.json')
 def load_tracked_stocks():
@@ -270,23 +340,30 @@ async def withdraw_bank(ctx, amount: float):
     await ctx.send(f"Withdrew ${amount} from bank to wallet.")
 
 @bot.command()
-async def deposit_fd(ctx, amount: float):
+async def deposit_fd(ctx, amount: float, duration: int = 7):
+    """
+    Deposit money into a Fixed Deposit. Optionally specify duration in days (default 7).
+    Usage: !deposit_fd <amount> [duration]
+    """
     data = get_user_data(ctx.author.id)
     if data['wallet'] < amount:
         await ctx.send("Insufficient wallet balance.")
         return
+    if duration < 1 or duration > 365:
+        await ctx.send("Duration must be between 1 and 365 days.")
+        return
     data['wallet'] -= amount
-    # Default FD: 7 days, 5% per day
+    # Optionally, you can vary the rate by duration, but here we keep it 5%/day
     fd_obj = {
         "amount": amount,
         "start": datetime.utcnow().isoformat(),
-        "duration": 7,
+        "duration": duration,
         "rate": 0.05,
         "matured": False
     }
     data.setdefault("fds", []).append(fd_obj)
     update_user_data(ctx.author.id, data)
-    await ctx.send(f"Deposited ${amount} into a 7-day FD at 5%/day.")
+    await ctx.send(f"Deposited ${amount} into a {duration}-day FD at 5%/day.")
 
 @bot.command()
 async def withdraw_fd(ctx):
@@ -616,17 +693,29 @@ async def withdraw_bank_slash(interaction: discord.Interaction, amount: float):
     await interaction.response.send_message(f"Withdrew ${amount} from bank to wallet.", ephemeral=True)
 
 @bot.tree.command(name="deposit_fd", description="Deposit money from wallet to fixed deposit")
-@app_commands.describe(amount="Amount to deposit in FD")
-async def deposit_fd_slash(interaction: discord.Interaction, amount: float):
+@app_commands.describe(amount="Amount to deposit in FD", duration="Duration in days (1-365)")
+async def deposit_fd_slash(interaction: discord.Interaction, amount: float, duration: int = 7):
+    """
+    Deposit money into a Fixed Deposit. Optionally specify duration in days (default 7).
+    """
     data = get_user_data(interaction.user.id)
     if data['wallet'] < amount:
         await interaction.response.send_message("Insufficient wallet balance.", ephemeral=True)
         return
+    if duration < 1 or duration > 365:
+        await interaction.response.send_message("Duration must be between 1 and 365 days.", ephemeral=True)
+        return
     data['wallet'] -= amount
-    data['fd'] += amount
-    data['fd_timestamp'] = datetime.utcnow().isoformat()
+    fd_obj = {
+        "amount": amount,
+        "start": datetime.utcnow().isoformat(),
+        "duration": duration,
+        "rate": 0.05,
+        "matured": False
+    }
+    data.setdefault("fds", []).append(fd_obj)
     update_user_data(interaction.user.id, data)
-    await interaction.response.send_message(f"Deposited ${amount} into FD.", ephemeral=True)
+    await interaction.response.send_message(f"Deposited ${amount} into a {duration}-day FD at 5%/day.", ephemeral=True)
 
 @bot.tree.command(name="withdraw_fd", description="Withdraw all money from fixed deposit to wallet")
 async def withdraw_fd_slash(interaction: discord.Interaction):
