@@ -725,20 +725,9 @@ async def portfolio_slash(interaction: discord.Interaction):
 
 # --- SLASH COMMANDS END ---
 
+
 @bot.event
 async def on_ready():
-    bot.tree.add_command(track_stock_slash)
-    bot.tree.add_command(salary_slash)
-    bot.tree.add_command(balance_slash)
-    bot.tree.add_command(deposit_bank_slash)
-    bot.tree.add_command(withdraw_bank_slash)
-    bot.tree.add_command(deposit_fd_slash)
-    bot.tree.add_command(withdraw_fd_slash)
-    bot.tree.add_command(stock_slash)
-    bot.tree.add_command(invest_slash)
-    bot.tree.add_command(sell_slash)
-    bot.tree.add_command(leaderboard_slash)
-    bot.tree.add_command(portfolio_slash)
     import asyncio
     async def sync_and_start():
         await bot.tree.sync()
