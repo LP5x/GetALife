@@ -57,7 +57,7 @@ async def track_stock(ctx, symbol: str):
             else:
                 await ctx.send("Error fetching stock data.")
 
-@app_commands.command(name="track_stock", description="Track a stock in this channel and get price updates.")
+@bot.tree.command(name="track_stock", description="Track a stock in this channel and get price updates.")
 async def track_stock_slash(interaction: discord.Interaction, symbol: str):
     symbol = symbol.upper()
     tracked = load_tracked_stocks()
@@ -468,7 +468,7 @@ async def apply_fd_interest():
     save_data(all_data)
 
 # --- SLASH COMMANDS START ---
-@app_commands.command(name="salary", description="Claim your salary (12h cooldown, streak bonus)")
+@bot.tree.command(name="salary", description="Claim your salary (12h cooldown, streak bonus)")
 async def salary_slash(interaction: discord.Interaction):
     user_id = interaction.user.id
     data = get_user_data(user_id)
@@ -493,7 +493,7 @@ async def salary_slash(interaction: discord.Interaction):
     update_user_data(user_id, data)
     await interaction.response.send_message(f"You received ${total} (${base_salary} + ${bonus} streak bonus). Streak: {data['streak']} streak(s).", ephemeral=True)
 
-@app_commands.command(name="balance", description="Show your wallet, bank, FD, and stocks balance")
+@bot.tree.command(name="balance", description="Show your wallet, bank, FD, and stocks balance")
 async def balance_slash(interaction: discord.Interaction):
     user_id = interaction.user.id
     data = get_user_data(user_id)
@@ -516,7 +516,7 @@ async def balance_slash(interaction: discord.Interaction):
     )
     await interaction.response.send_message(message, ephemeral=True)
 
-@app_commands.command(name="deposit_bank", description="Deposit money from wallet to bank")
+@bot.tree.command(name="deposit_bank", description="Deposit money from wallet to bank")
 @app_commands.describe(amount="Amount to deposit")
 async def deposit_bank_slash(interaction: discord.Interaction, amount: float):
     data = get_user_data(interaction.user.id)
@@ -528,7 +528,7 @@ async def deposit_bank_slash(interaction: discord.Interaction, amount: float):
     update_user_data(interaction.user.id, data)
     await interaction.response.send_message(f"Deposited ${amount} into bank.", ephemeral=True)
 
-@app_commands.command(name="withdraw_bank", description="Withdraw money from bank to wallet")
+@bot.tree.command(name="withdraw_bank", description="Withdraw money from bank to wallet")
 @app_commands.describe(amount="Amount to withdraw")
 async def withdraw_bank_slash(interaction: discord.Interaction, amount: float):
     data = get_user_data(interaction.user.id)
@@ -540,7 +540,7 @@ async def withdraw_bank_slash(interaction: discord.Interaction, amount: float):
     update_user_data(interaction.user.id, data)
     await interaction.response.send_message(f"Withdrew ${amount} from bank to wallet.", ephemeral=True)
 
-@app_commands.command(name="deposit_fd", description="Deposit money from wallet to fixed deposit")
+@bot.tree.command(name="deposit_fd", description="Deposit money from wallet to fixed deposit")
 @app_commands.describe(amount="Amount to deposit in FD")
 async def deposit_fd_slash(interaction: discord.Interaction, amount: float):
     data = get_user_data(interaction.user.id)
@@ -553,7 +553,7 @@ async def deposit_fd_slash(interaction: discord.Interaction, amount: float):
     update_user_data(interaction.user.id, data)
     await interaction.response.send_message(f"Deposited ${amount} into FD.", ephemeral=True)
 
-@app_commands.command(name="withdraw_fd", description="Withdraw all money from fixed deposit to wallet")
+@bot.tree.command(name="withdraw_fd", description="Withdraw all money from fixed deposit to wallet")
 async def withdraw_fd_slash(interaction: discord.Interaction):
     data = get_user_data(interaction.user.id)
     if data['fd'] <= 0:
@@ -566,7 +566,7 @@ async def withdraw_fd_slash(interaction: discord.Interaction):
     update_user_data(interaction.user.id, data)
     await interaction.response.send_message(f"Withdrew ${amount:.2f} from FD.", ephemeral=True)
 
-@app_commands.command(name="stock", description="Get the current price of a stock symbol")
+@bot.tree.command(name="stock", description="Get the current price of a stock symbol")
 @app_commands.describe(symbol="Stock symbol (e.g. AAPL)")
 async def stock_slash(interaction: discord.Interaction, symbol: str):
     url = f'https://finnhub.io/api/v1/quote?symbol={symbol.upper()}&token={FINNHUB_API_KEY}'
@@ -581,7 +581,7 @@ async def stock_slash(interaction: discord.Interaction, symbol: str):
             else:
                 await interaction.response.send_message("Error fetching stock data.", ephemeral=True)
 
-@app_commands.command(name="invest", description="Invest money in a stock")
+@bot.tree.command(name="invest", description="Invest money in a stock")
 @app_commands.describe(symbol="Stock symbol", amount="Amount to invest")
 async def invest_slash(interaction: discord.Interaction, symbol: str, amount: float):
     data = get_user_data(interaction.user.id)
@@ -608,7 +608,7 @@ async def invest_slash(interaction: discord.Interaction, symbol: str, amount: fl
             else:
                 await interaction.response.send_message("Error fetching stock data.", ephemeral=True)
 
-@app_commands.command(name="sell", description="Sell shares of a stock you own")
+@bot.tree.command(name="sell", description="Sell shares of a stock you own")
 @app_commands.describe(symbol="Stock symbol", shares="Number of shares to sell")
 async def sell_slash(interaction: discord.Interaction, symbol: str, shares: float):
     symbol = symbol.upper()
@@ -648,7 +648,7 @@ async def sell_slash(interaction: discord.Interaction, symbol: str, shares: floa
                 ephemeral=True
             )
 
-@app_commands.command(name="leaderboard", description="Show the server leaderboard by net worth")
+@bot.tree.command(name="leaderboard", description="Show the server leaderboard by net worth")
 async def leaderboard_slash(interaction: discord.Interaction):
     guild = interaction.guild
     data = load_data()
@@ -673,7 +673,7 @@ async def leaderboard_slash(interaction: discord.Interaction):
         embed.add_field(name=f"#{i} - {name}", value=f"Net Worth: ${net:,.2f}", inline=False)
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
-@app_commands.command(name="portfolio", description="Show your stock portfolio and gains/losses")
+@bot.tree.command(name="portfolio", description="Show your stock portfolio and gains/losses")
 async def portfolio_slash(interaction: discord.Interaction):
     user_id = str(interaction.user.id)
     data = get_user_data(user_id)
@@ -725,20 +725,9 @@ async def portfolio_slash(interaction: discord.Interaction):
 
 # --- SLASH COMMANDS END ---
 
+
 @bot.event
 async def on_ready():
-    bot.tree.add_command(track_stock_slash)
-    bot.tree.add_command(salary_slash)
-    bot.tree.add_command(balance_slash)
-    bot.tree.add_command(deposit_bank_slash)
-    bot.tree.add_command(withdraw_bank_slash)
-    bot.tree.add_command(deposit_fd_slash)
-    bot.tree.add_command(withdraw_fd_slash)
-    bot.tree.add_command(stock_slash)
-    bot.tree.add_command(invest_slash)
-    bot.tree.add_command(sell_slash)
-    bot.tree.add_command(leaderboard_slash)
-    bot.tree.add_command(portfolio_slash)
     import asyncio
     async def sync_and_start():
         await bot.tree.sync()
