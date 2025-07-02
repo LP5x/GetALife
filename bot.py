@@ -275,22 +275,35 @@ async def balance(ctx):
     bank = data.get("bank", 0.0)
     fds = data.get("fds", [])
 
-    # FD summary (new logic)
+    # FD summary (robust to legacy/migrated FDs)
     if fds:
         fd_lines = []
         now = datetime.utcnow()
         for i, fd in enumerate(fds):
             if fd.get("isWithdrawn", False):
                 continue
-            amount = fd["amount"]
-            duration = fd["duration"]
-            rate = fd["interestRate"]
-            start = datetime.fromisoformat(fd["startTime"])
-            mature_time = datetime.fromisoformat(fd["matureTime"])
-            days_left = max(0, (mature_time - now).days)
-            payout = amount * ((1 + rate) ** duration)
-            status = "Matured" if now >= mature_time else f"{days_left}d left"
-            fd_lines.append(f"FD#{i+1}: ${amount:.2f} → ${payout:.2f} ({duration}d @ {rate*100:.2f}%/d) [{status}]")
+            # Defensive: handle legacy FDs
+            amount = fd.get("amount", fd.get("fd", 0.0))
+            duration = fd.get("duration", 7)
+            rate = fd.get("interestRate", fd.get("rate", 0.05))
+            start_str = fd.get("startTime") or fd.get("start") or fd.get("fd_timestamp")
+            mature_str = fd.get("matureTime")
+            try:
+                start = datetime.fromisoformat(start_str) if start_str else None
+            except Exception:
+                start = None
+            try:
+                mature_time = datetime.fromisoformat(mature_str) if mature_str else (start + timedelta(days=duration) if start else None)
+            except Exception:
+                mature_time = None
+            if mature_time and now and start:
+                days_left = max(0, (mature_time - now).days)
+                payout = amount * ((1 + rate) ** duration)
+                status = "Matured" if now >= mature_time else f"{days_left}d left"
+                fd_lines.append(f"FD#{i+1}: ${amount:.2f} → ${payout:.2f} ({duration}d @ {rate*100:.2f}%/d) [{status}]")
+            else:
+                # Legacy/unknown FD
+                fd_lines.append(f"FD#{i+1}: ${amount:.2f} (legacy FD, details unavailable)")
         fd_info = "\n".join(fd_lines) if fd_lines else "None"
     else:
         fd_info = "None"
@@ -664,22 +677,33 @@ async def balance_slash(interaction: discord.Interaction):
         wallet = data.get("wallet", 0.0)
         bank = data.get("bank", 0.0)
         fds = data.get("fds", [])
-        # FD summary (new logic)
+        # FD summary (robust to legacy/migrated FDs)
         if fds:
             fd_lines = []
             now = datetime.utcnow()
             for i, fd in enumerate(fds):
                 if fd.get("isWithdrawn", False):
                     continue
-                amount = fd["amount"]
-                duration = fd["duration"]
-                rate = fd["interestRate"]
-                start = datetime.fromisoformat(fd["startTime"])
-                mature_time = datetime.fromisoformat(fd["matureTime"])
-                days_left = max(0, (mature_time - now).days)
-                payout = amount * ((1 + rate) ** duration)
-                status = "Matured" if now >= mature_time else f"{days_left}d left"
-                fd_lines.append(f"FD#{i+1}: ${amount:.2f} → ${payout:.2f} ({duration}d @ {rate*100:.2f}%/d) [{status}]")
+                amount = fd.get("amount", fd.get("fd", 0.0))
+                duration = fd.get("duration", 7)
+                rate = fd.get("interestRate", fd.get("rate", 0.05))
+                start_str = fd.get("startTime") or fd.get("start") or fd.get("fd_timestamp")
+                mature_str = fd.get("matureTime")
+                try:
+                    start = datetime.fromisoformat(start_str) if start_str else None
+                except Exception:
+                    start = None
+                try:
+                    mature_time = datetime.fromisoformat(mature_str) if mature_str else (start + timedelta(days=duration) if start else None)
+                except Exception:
+                    mature_time = None
+                if mature_time and now and start:
+                    days_left = max(0, (mature_time - now).days)
+                    payout = amount * ((1 + rate) ** duration)
+                    status = "Matured" if now >= mature_time else f"{days_left}d left"
+                    fd_lines.append(f"FD#{i+1}: ${amount:.2f} → ${payout:.2f} ({duration}d @ {rate*100:.2f}%/d) [{status}]")
+                else:
+                    fd_lines.append(f"FD#{i+1}: ${amount:.2f} (legacy FD, details unavailable)")
             fd_info = "\n".join(fd_lines) if fd_lines else "None"
         else:
             fd_info = "None"
