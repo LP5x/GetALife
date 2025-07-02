@@ -29,7 +29,11 @@ bot = commands.Bot(command_prefix='!', intents=intents, help_command=None)
 
 # --- ADMIN SLASH COMMANDS ---
 # List of allowed role names for admin commands (edit as needed)
-ALLOWED_ADMIN_ROLES = ["Moderator", "Owner"]  # Only these roles can use admin slash commands
+ALLOWED_ADMIN_ROLES = [
+    "Moderator", "Owner",  # Role names (case-insensitive)
+    "1387711928700506152",  # Moderator role ID
+    "1387709555756105801"   # Owner role ID
+]  # Only these roles/IDs can use admin slash commands
 
 def has_allowed_role(interaction: discord.Interaction):
     if not interaction.guild:
@@ -37,8 +41,10 @@ def has_allowed_role(interaction: discord.Interaction):
     member = interaction.guild.get_member(interaction.user.id)
     if not member:
         return False
+    allowed = set(r.lower() for r in ALLOWED_ADMIN_ROLES)
     for role in member.roles:
-        if role.name in ALLOWED_ADMIN_ROLES:
+        # Check by name (case-insensitive) or by ID (as string)
+        if role.name.lower() in allowed or str(role.id) in allowed:
             return True
     return False
 
@@ -1112,3 +1118,4 @@ async def on_ready():
     asyncio.create_task(sync_and_start())
 
 bot.run(TOKEN)
+
