@@ -17,10 +17,13 @@ import firebase_admin
 from firebase_admin import credentials, db
 
  
-cred = credentials.Certificate("firebaseshit.json")  
-firebase_admin.initialize_app(cred, {
-    "databaseURL": "https://getalife-discord-default-rtdb.asia-southeast1.firebasedatabase.app"  
-})
+
+# Initialize Firebase only if not already initialized
+cred = credentials.Certificate("firebaseshit.json")
+if not firebase_admin._apps:
+    firebase_admin.initialize_app(cred, {
+        "databaseURL": "https://getalife-discord-default-rtdb.asia-southeast1.firebasedatabase.app"
+    })
 
 intents = discord.Intents.default()
 intents.message_content = True
@@ -89,13 +92,6 @@ async def give_stock(ctx, user: discord.Member, symbol: str, shares: float):
     data['stocks'][symbol]['shares'] += shares
     update_user_data(user.id, data)
     await ctx.send(f"Gave {shares:.4f} shares of {symbol} to {user.mention}.")
- 
-import discord
-from discord.ext import commands, tasks
-from discord import app_commands
-from datetime import datetime, timedelta
-import json
-import math
 import os
 import aiohttp
 from dotenv import load_dotenv
