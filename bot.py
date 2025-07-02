@@ -16,6 +16,16 @@ FINNHUB_API_KEY = os.getenv("FINNHUB_API_KEY")
 import firebase_admin
 from firebase_admin import credentials, db
 
+ 
+cred = credentials.Certificate("firebaseshit.json")  
+firebase_admin.initialize_app(cred, {
+    "databaseURL": "https://getalife-discord-default-rtdb.asia-southeast1.firebasedatabase.app"  
+})
+
+intents = discord.Intents.default()
+intents.message_content = True
+bot = commands.Bot(command_prefix='!', intents=intents, help_command=None)
+
 # --- ADMIN SLASH COMMANDS ---
 @bot.tree.command(name="give_money", description="[Admin] Give money to any user (wallet)")
 @app_commands.describe(user="User to give money to", amount="Amount to give")
@@ -47,7 +57,7 @@ async def give_stock_slash(interaction: discord.Interaction, user: discord.Membe
     data['stocks'][symbol]['shares'] += shares
     update_user_data(user.id, data)
     await interaction.response.send_message(f"Gave {shares:.4f} shares of {symbol} to {user.mention}.", ephemeral=True)
-# --- ADMIN COMMANDS FOR Affan ( Your freindly neighbourhood celestial) ---
+
 # --- ADMIN CLASSIC COMMANDS ---
 @bot.command()
 async def give_money(ctx, user: discord.Member, amount: float):
@@ -79,6 +89,7 @@ async def give_stock(ctx, user: discord.Member, symbol: str, shares: float):
     data['stocks'][symbol]['shares'] += shares
     update_user_data(user.id, data)
     await ctx.send(f"Gave {shares:.4f} shares of {symbol} to {user.mention}.")
+ 
 import discord
 from discord.ext import commands, tasks
 from discord import app_commands
