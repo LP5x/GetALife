@@ -275,21 +275,23 @@ async def balance(ctx):
     bank = data.get("bank", 0.0)
     fds = data.get("fds", [])
 
-    # FD summary
+    # FD summary (new logic)
     if fds:
         fd_lines = []
         now = datetime.utcnow()
         for i, fd in enumerate(fds):
-            start = datetime.fromisoformat(fd["start"])
+            if fd.get("isWithdrawn", False):
+                continue
+            amount = fd["amount"]
             duration = fd["duration"]
-            rate = fd["rate"]
-            matured = fd.get("matured", False)
-            elapsed = (now - start).days
-            time_left = duration - elapsed
-            final_payout = fd.get("final_payout", fd["amount"] * ((1 + rate) ** duration))
-            status = "Matured" if matured or time_left <= 0 else f"{time_left}d left"
-            fd_lines.append(f"FD#{i+1}: ${fd['amount']:.2f} → ${final_payout:.2f} ({duration}d @ {rate*100:.2f}%/d) [{status}]")
-        fd_info = "\n".join(fd_lines)
+            rate = fd["interestRate"]
+            start = datetime.fromisoformat(fd["startTime"])
+            mature_time = datetime.fromisoformat(fd["matureTime"])
+            days_left = max(0, (mature_time - now).days)
+            payout = amount * ((1 + rate) ** duration)
+            status = "Matured" if now >= mature_time else f"{days_left}d left"
+            fd_lines.append(f"FD#{i+1}: ${amount:.2f} → ${payout:.2f} ({duration}d @ {rate*100:.2f}%/d) [{status}]")
+        fd_info = "\n".join(fd_lines) if fd_lines else "None"
     else:
         fd_info = "None"
 
@@ -671,21 +673,23 @@ async def balance_slash(interaction: discord.Interaction):
         wallet = data.get("wallet", 0.0)
         bank = data.get("bank", 0.0)
         fds = data.get("fds", [])
-        # FD summary
+        # FD summary (new logic)
         if fds:
             fd_lines = []
             now = datetime.utcnow()
             for i, fd in enumerate(fds):
-                start = datetime.fromisoformat(fd["start"])
+                if fd.get("isWithdrawn", False):
+                    continue
+                amount = fd["amount"]
                 duration = fd["duration"]
-                rate = fd["rate"]
-                matured = fd.get("matured", False)
-                elapsed = (now - start).days
-                time_left = duration - elapsed
-                final_payout = fd.get("final_payout", fd["amount"] * ((1 + rate) ** duration))
-                status = "Matured" if matured or time_left <= 0 else f"{time_left}d left"
-                fd_lines.append(f"FD#{i+1}: ${fd['amount']:.2f} → ${final_payout:.2f} ({duration}d @ {rate*100:.2f}%/d) [{status}]")
-            fd_info = "\n".join(fd_lines)
+                rate = fd["interestRate"]
+                start = datetime.fromisoformat(fd["startTime"])
+                mature_time = datetime.fromisoformat(fd["matureTime"])
+                days_left = max(0, (mature_time - now).days)
+                payout = amount * ((1 + rate) ** duration)
+                status = "Matured" if now >= mature_time else f"{days_left}d left"
+                fd_lines.append(f"FD#{i+1}: ${amount:.2f} → ${payout:.2f} ({duration}d @ {rate*100:.2f}%/d) [{status}]")
+            fd_info = "\n".join(fd_lines) if fd_lines else "None"
         else:
             fd_info = "None"
         if data.get('stocks'):
