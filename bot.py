@@ -511,8 +511,21 @@ def withdraw_single_fd(user_data, fd_index, penalty_rate=0.20):
             mature_time = datetime.fromisoformat(mature_time)
         except Exception:
             mature_time = None
+    # Attempt to reconstruct mature_time if missing/invalid
     if not mature_time:
-        return False, "This FD has invalid or missing maturity date and cannot be withdrawn. Please contact an admin.", None
+        # Try to reconstruct from startTime/start and duration
+        start_str = fd.get("startTime") or fd.get("start") or fd.get("fd_timestamp")
+        try:
+            start = datetime.fromisoformat(start_str) if start_str else None
+        except Exception:
+            start = None
+        if start and duration:
+            mature_time = start + timedelta(days=duration)
+            fd["matureTime"] = mature_time.isoformat()
+        else:
+            # Mark as withdrawn and skip
+            fd["isWithdrawn"] = True
+            return False, "This FD is legacy/corrupted and has been skipped. It cannot be withdrawn.", None
     # Check maturity
     if now >= mature_time:
         payout = amount * ((1 + interest_rate) ** duration)
@@ -1233,4 +1246,3 @@ async def on_ready():
     asyncio.create_task(sync_and_start())
 
 bot.run(TOKEN)
-
