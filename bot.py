@@ -487,44 +487,45 @@ async def deposit_fd(ctx, amount: float, duration: int = 7):
     update_user_data(ctx.author.id, data)
     await ctx.send(f"FD created: ${amount} for {duration}d at {rate*100:.2f}%/day. Matures on {mature_time.date()}.")
 
-# --- FD WITHDRAWAL LOGIC WITH EARLY PENALTY ---
-def withdraw_fd(user_data, penalty_rate=0.20):
+
+# --- FD WITHDRAWAL LOGIC FOR SINGLE FD WITH EARLY PENALTY ---
+def withdraw_single_fd(user_data, fd_index, penalty_rate=0.20):
     """
-    Withdraw all non-withdrawn FDs for a user, applying early withdrawal penalty if not matured.
-    Returns a tuple: (total_payout, list_of_fd_results)
-    Each fd_result: dict with fd info, payout, penalty_applied (bool), penalty_amount
+    Withdraw a specific FD by index for a user, applying early withdrawal penalty if not matured.
+    Returns a tuple: (success, message, fd_result or None)
+    fd_result: dict with fd info, payout, penalty_applied (bool), penalty_amount
     """
     now = datetime.utcnow()
-    total_payout = 0
-    fd_results = []
-    for fd in user_data.get("fds", []):
-        if fd.get("isWithdrawn", False):
-            continue
-        amount = fd.get("amount", 0)
-        interest_rate = fd.get("interestRate", fd.get("rate", 0.05))
-        duration = fd.get("duration", 7)
-        mature_time = fd.get("matureTime")
-        if isinstance(mature_time, str):
-            mature_time = datetime.fromisoformat(mature_time)
-        # Check maturity
-        if now >= mature_time:
-            payout = amount * ((1 + interest_rate) ** duration)
-            penalty_applied = False
-            penalty_amount = 0
-        else:
-            penalty_amount = amount * penalty_rate
-            payout = amount - penalty_amount
-            penalty_applied = True
-        fd["isWithdrawn"] = True
-        total_payout += payout
-        fd_results.append({
-            "fd": fd,
-            "payout": payout,
-            "penalty_applied": penalty_applied,
-            "penalty_amount": penalty_amount
-        })
-    user_data["wallet"] += total_payout
-    return total_payout, fd_results
+    fds = user_data.get("fds", [])
+    if fd_index < 0 or fd_index >= len(fds):
+        return False, "Invalid FD number.", None
+    fd = fds[fd_index]
+    if fd.get("isWithdrawn", False):
+        return False, "This FD is already withdrawn.", None
+    amount = fd.get("amount", 0)
+    interest_rate = fd.get("interestRate", fd.get("rate", 0.05))
+    duration = fd.get("duration", 7)
+    mature_time = fd.get("matureTime")
+    if isinstance(mature_time, str):
+        mature_time = datetime.fromisoformat(mature_time)
+    # Check maturity
+    if now >= mature_time:
+        payout = amount * ((1 + interest_rate) ** duration)
+        penalty_applied = False
+        penalty_amount = 0
+    else:
+        penalty_amount = amount * penalty_rate
+        payout = amount - penalty_amount
+        penalty_applied = True
+    fd["isWithdrawn"] = True
+    user_data["wallet"] += payout
+    fd_result = {
+        "fd": fd,
+        "payout": payout,
+        "penalty_applied": penalty_applied,
+        "penalty_amount": penalty_amount
+    }
+    return True, None, fd_result
 
 # --- FD WITHDRAWAL LOGIC WITH EARLY PENALTY ---
 def withdraw_fd(user_data, penalty_rate=0.20):
@@ -565,25 +566,46 @@ def withdraw_fd(user_data, penalty_rate=0.20):
     user_data["wallet"] += total_payout
     return total_payout, fd_results
 
+
+# Withdraw a specific FD by number (classic command)
 @bot.command()
-async def withdraw_fd(ctx):
+async def withdraw_fd(ctx, fd_number: int = None):
     data = get_user_data(ctx.author.id)
     fds = data.get("fds", [])
-    if not fds or all(fd.get("isWithdrawn", False) for fd in fds):
-        await ctx.send("You have no FDs.")
+    active_fds = [fd for fd in fds if not fd.get("isWithdrawn", False)]
+    if not active_fds:
+        await ctx.send("You have no active FDs.")
         return
-    total_payout, fd_results = withdraw_fd(data)
+    if fd_number is None:
+        # Show list of active FDs
+        msg = "Your active FDs:\n"
+        for i, fd in enumerate(fds):
+            if fd.get("isWithdrawn", False):
+                continue
+            amount = fd.get("amount", 0)
+            duration = fd.get("duration", 7)
+            rate = fd.get("interestRate", fd.get("rate", 0.05))
+            mature_time = fd.get("matureTime")
+            if isinstance(mature_time, str):
+                mature_time = datetime.fromisoformat(mature_time)
+            now = datetime.utcnow()
+            days_left = max(0, (mature_time - now).days)
+            status = "Matured" if now >= mature_time else f"{days_left}d left"
+            msg += f"FD#{i+1}: ${amount:.2f} | {duration}d @ {rate*100:.2f}%/d | {status}\n"
+        msg += "\nTo withdraw, use: !withdraw_fd <fd_number> (e.g. !withdraw_fd 2)"
+        await ctx.send(msg)
+        return
+    fd_index = fd_number - 1
+    success, error_msg, fd_result = withdraw_single_fd(data, fd_index)
+    if not success:
+        await ctx.send(error_msg)
+        return
     update_user_data(ctx.author.id, data)
-    if not fd_results:
-        await ctx.send("No FDs available to withdraw.")
-        return
-    msg = f"Withdrew ${total_payout:.2f} from FDs.\n"
-    for i, res in enumerate(fd_results, 1):
-        fd = res["fd"]
-        if res["penalty_applied"]:
-            msg += (f"FD#{i}: ${fd['amount']:.2f} → ${res['payout']:.2f} (Early withdrawal, 20% penalty: -${res['penalty_amount']:.2f})\n")
-        else:
-            msg += (f"FD#{i}: ${fd['amount']:.2f} → ${res['payout']:.2f} ({fd['duration']}d @ {fd['interestRate']*100:.2f}%/d)\n")
+    fd = fd_result["fd"]
+    if fd_result["penalty_applied"]:
+        msg = (f"FD#{fd_number}: ${fd['amount']:.2f} → ${fd_result['payout']:.2f} (Early withdrawal, 20% penalty: -${fd_result['penalty_amount']:.2f})")
+    else:
+        msg = (f"FD#{fd_number}: ${fd['amount']:.2f} → ${fd_result['payout']:.2f} ({fd['duration']}d @ {fd['interestRate']*100:.2f}%/d)")
     await ctx.send(msg)
 @bot.command()
 async def fd_status(ctx):
@@ -960,25 +982,50 @@ async def deposit_fd_slash(interaction: discord.Interaction, amount: float, dura
     update_user_data(interaction.user.id, data)
     await interaction.response.send_message(f"FD created: ${amount} for {duration}d at {rate*100:.2f}%/day. Matures on {mature_time.date()}.", ephemeral=True)
 
-@bot.tree.command(name="withdraw_fd", description="Withdraw all money from fixed deposit to wallet")
-async def withdraw_fd_slash(interaction: discord.Interaction):
+
+# Withdraw a specific FD by number (slash command)
+from discord import SelectOption
+from discord.ui import View, Select
+
+@bot.tree.command(name="withdraw_fd", description="Withdraw a specific FD by number")
+@app_commands.describe(fd_number="FD number to withdraw (see /fd_status)")
+async def withdraw_fd_slash(interaction: discord.Interaction, fd_number: int = None):
     data = get_user_data(interaction.user.id)
     fds = data.get("fds", [])
-    if not fds or all(fd.get("isWithdrawn", False) for fd in fds):
-        await interaction.response.send_message("You have no FDs.", ephemeral=True)
+    active_fds = [fd for fd in fds if not fd.get("isWithdrawn", False)]
+    if not active_fds:
+        await interaction.response.send_message("You have no active FDs.", ephemeral=True)
         return
-    total_payout, fd_results = withdraw_fd(data)
+    if fd_number is None:
+        # Show list of active FDs
+        msg = "Your active FDs:\n"
+        for i, fd in enumerate(fds):
+            if fd.get("isWithdrawn", False):
+                continue
+            amount = fd.get("amount", 0)
+            duration = fd.get("duration", 7)
+            rate = fd.get("interestRate", fd.get("rate", 0.05))
+            mature_time = fd.get("matureTime")
+            if isinstance(mature_time, str):
+                mature_time = datetime.fromisoformat(mature_time)
+            now = datetime.utcnow()
+            days_left = max(0, (mature_time - now).days)
+            status = "Matured" if now >= mature_time else f"{days_left}d left"
+            msg += f"FD#{i+1}: ${amount:.2f} | {duration}d @ {rate*100:.2f}%/d | {status}\n"
+        msg += "\nTo withdraw, use: /withdraw_fd fd_number:<number> (e.g. /withdraw_fd fd_number:2)"
+        await interaction.response.send_message(msg, ephemeral=True)
+        return
+    fd_index = fd_number - 1
+    success, error_msg, fd_result = withdraw_single_fd(data, fd_index)
+    if not success:
+        await interaction.response.send_message(error_msg, ephemeral=True)
+        return
     update_user_data(interaction.user.id, data)
-    if not fd_results:
-        await interaction.response.send_message("No FDs available to withdraw.", ephemeral=True)
-        return
-    msg = f"Withdrew ${total_payout:.2f} from FDs.\n"
-    for i, res in enumerate(fd_results, 1):
-        fd = res["fd"]
-        if res["penalty_applied"]:
-            msg += (f"FD#{i}: ${fd['amount']:.2f} → ${res['payout']:.2f} (Early withdrawal, 20% penalty: -${res['penalty_amount']:.2f})\n")
-        else:
-            msg += (f"FD#{i}: ${fd['amount']:.2f} → ${res['payout']:.2f} ({fd['duration']}d @ {fd['interestRate']*100:.2f}%/d)\n")
+    fd = fd_result["fd"]
+    if fd_result["penalty_applied"]:
+        msg = (f"FD#{fd_number}: ${fd['amount']:.2f} → ${fd_result['payout']:.2f} (Early withdrawal, 20% penalty: -${fd_result['penalty_amount']:.2f})")
+    else:
+        msg = (f"FD#{fd_number}: ${fd['amount']:.2f} → ${fd_result['payout']:.2f} ({fd['duration']}d @ {fd['interestRate']*100:.2f}%/d)")
     await interaction.response.send_message(msg, ephemeral=True)
 @bot.tree.command(name="fd_status", description="Show all active (non-withdrawn) FDs and time remaining until maturity.")
 async def fd_status_slash(interaction: discord.Interaction):
