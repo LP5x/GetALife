@@ -507,7 +507,12 @@ def withdraw_single_fd(user_data, fd_index, penalty_rate=0.20):
     duration = fd.get("duration", 7)
     mature_time = fd.get("matureTime")
     if isinstance(mature_time, str):
-        mature_time = datetime.fromisoformat(mature_time)
+        try:
+            mature_time = datetime.fromisoformat(mature_time)
+        except Exception:
+            mature_time = None
+    if not mature_time:
+        return False, "This FD has invalid or missing maturity date and cannot be withdrawn. Please contact an admin.", None
     # Check maturity
     if now >= mature_time:
         payout = amount * ((1 + interest_rate) ** duration)
@@ -1228,3 +1233,4 @@ async def on_ready():
     asyncio.create_task(sync_and_start())
 
 bot.run(TOKEN)
+
