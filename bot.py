@@ -1,6 +1,7 @@
 
 # --- ADMIN COMMANDS FOR Affan (Your friendly neighbourhood celestial) ---
 ADMIN_ID = "727786733500104715"
+ADMIN_IDS = ["727786733500104715", "767963902649958400"]
 
 import discord
 from discord.ext import commands, tasks
@@ -68,14 +69,14 @@ async def give_money_slash(interaction: discord.Interaction, user: discord.User,
     update_user_data(user.id, data)
     await interaction.response.send_message(f"Gave ${amount:.2f} to {member.mention} (wallet).", ephemeral=True)
 
-@bot.tree.command(name="give_stock", description="[Admin] Give stock shares to any user")
-@app_commands.describe(user="User to give stock to", symbol="Stock symbol", shares="Number of shares to give")
-async def give_stock_slash(interaction: discord.Interaction, user: discord.User, symbol: str, shares: float):
+@bot.tree.command(name="give_stock", description="[Admin] Give stock investment to any user")
+@app_commands.describe(user="User to give stock to", symbol="Stock symbol", amount="Amount to invest in the stock")
+async def give_stock_slash(interaction: discord.Interaction, user: discord.User, symbol: str, amount: float):
     if not has_allowed_role(interaction):
         await interaction.response.send_message("You are not authorized to use this command.", ephemeral=True)
         return
-    if shares <= 0:
-        await interaction.response.send_message("Shares must be positive.", ephemeral=True)
+    if amount <= 0:
+        await interaction.response.send_message("Amount must be positive.", ephemeral=True)
         return
     symbol = symbol.upper()
     # Try to get Member object for mention formatting, fallback to User
@@ -84,18 +85,33 @@ async def give_stock_slash(interaction: discord.Interaction, user: discord.User,
         member = interaction.guild.get_member(user.id)
     if member is None:
         member = user
-    data = get_user_data(user.id)
-    if symbol not in data['stocks']:
-        data['stocks'][symbol] = {"invested": 0.0, "shares": 0.0}
-    data['stocks'][symbol]['shares'] += shares
-    update_user_data(user.id, data)
-    await interaction.response.send_message(f"Gave {shares:.4f} shares of {symbol} to {member.mention}.", ephemeral=True)
+    
+    # Get current stock price
+    url = f'https://finnhub.io/api/v1/quote?symbol={symbol}&token={FINNHUB_API_KEY}'
+    async with aiohttp.ClientSession() as session:
+        async with session.get(url) as resp:
+            if resp.status == 200:
+                result = await resp.json()
+                price = result.get('c')
+                if price:
+                    data = get_user_data(user.id)
+                    if symbol not in data['stocks']:
+                        data['stocks'][symbol] = {"invested": 0.0, "shares": 0.0}
+                    shares = amount / price
+                    data['stocks'][symbol]['shares'] += shares
+                    data['stocks'][symbol]['invested'] += amount
+                    update_user_data(user.id, data)
+                    await interaction.response.send_message(f"Gave ${amount:.2f} worth of {symbol} ({shares:.4f} shares at ${price:.2f}) to {member.mention}.", ephemeral=True)
+                else:
+                    await interaction.response.send_message("Invalid stock symbol.", ephemeral=True)
+            else:
+                await interaction.response.send_message("Error fetching stock data.", ephemeral=True)
 
 # --- ADMIN CLASSIC COMMANDS ---
 @bot.command()
 async def give_money(ctx, user: discord.Member, amount: float):
     """Admin only: Give money to any user (wallet)."""
-    if str(ctx.author.id) != ADMIN_ID:
+    if str(ctx.author.id) not in ADMIN_IDS:
         await ctx.send("You are not authorized to use this command.")
         return
     if amount <= 0:
@@ -107,21 +123,36 @@ async def give_money(ctx, user: discord.Member, amount: float):
     await ctx.send(f"Gave ${amount:.2f} to {user.mention} (wallet).")
 
 @bot.command()
-async def give_stock(ctx, user: discord.Member, symbol: str, shares: float):
-    """Admin only: Give stock shares to any user."""
-    if str(ctx.author.id) != ADMIN_ID:
+async def give_stock(ctx, user: discord.Member, symbol: str, amount: float):
+    """Admin only: Give stock investment to any user."""
+    if str(ctx.author.id) not in ADMIN_IDS:
         await ctx.send("You are not authorized to use this command.")
         return
-    if shares <= 0:
-        await ctx.send("Shares must be positive.")
+    if amount <= 0:
+        await ctx.send("Amount must be positive.")
         return
     symbol = symbol.upper()
-    data = get_user_data(user.id)
-    if symbol not in data['stocks']:
-        data['stocks'][symbol] = {"invested": 0.0, "shares": 0.0}
-    data['stocks'][symbol]['shares'] += shares
-    update_user_data(user.id, data)
-    await ctx.send(f"Gave {shares:.4f} shares of {symbol} to {user.mention}.")
+    
+    # Get current stock price
+    url = f'https://finnhub.io/api/v1/quote?symbol={symbol}&token={FINNHUB_API_KEY}'
+    async with aiohttp.ClientSession() as session:
+        async with session.get(url) as resp:
+            if resp.status == 200:
+                result = await resp.json()
+                price = result.get('c')
+                if price:
+                    data = get_user_data(user.id)
+                    if symbol not in data['stocks']:
+                        data['stocks'][symbol] = {"invested": 0.0, "shares": 0.0}
+                    shares = amount / price
+                    data['stocks'][symbol]['shares'] += shares
+                    data['stocks'][symbol]['invested'] += amount
+                    update_user_data(user.id, data)
+                    await ctx.send(f"Gave ${amount:.2f} worth of {symbol} ({shares:.4f} shares at ${price:.2f}) to {user.mention}.")
+                else:
+                    await ctx.send("Invalid stock symbol.")
+            else:
+                await ctx.send("Error fetching stock data.")
 # Custom help command
 @bot.command(name="help")
 async def help_command(ctx):
@@ -169,11 +200,12 @@ async def help_command(ctx):
         inline=False
     )
     
-    # Admin Commands (if user has admin role)
-    if any(role.name.lower() in ["moderator", "owner"] or str(role.id) in ["1387711928700506152", "1387709555756105801"] for role in ctx.author.roles):
+    # Admin Commands (if user has admin role or is in admin list)
+    if (any(role.name.lower() in ["moderator", "owner"] or str(role.id) in ["1387711928700506152", "1387709555756105801"] for role in ctx.author.roles) or 
+        str(ctx.author.id) in ADMIN_IDS):
         embed.add_field(
             name="🔧 Admin Commands",
-            value="`!give_money <user> <amount>` - Give money to user\n`!give_stock <user> <symbol> <shares>` - Give stocks to user",
+            value="`!give_money <user> <amount>` - Give money to user\n`!give_stock <user> <symbol> <amount>` - Give stock investment to user",
             inline=False
         )
     
