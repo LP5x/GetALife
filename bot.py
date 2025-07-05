@@ -740,7 +740,10 @@ def create_balance_embed_and_view(user_id):
 @bot.command(aliases=['bal'])
 async def balance(ctx):
     embed, view = create_balance_embed_and_view(ctx.author.id)
-    await ctx.send(embed=embed, view=view)
+    if view:
+        await ctx.send(embed=embed, view=view)
+    else:
+        await ctx.send(embed=embed)
 
 
 @bot.command(aliases=['dbk'])
@@ -1188,7 +1191,8 @@ async def fd_status(ctx):
             value="Use `!deposit_fd <amount> [duration]` or `!dfd <amount> [duration]` to create your first FD!",
             inline=False
         )
-        await ctx.send(embed=embed)
+        view = FDManagementView(ctx.author.id)
+        await ctx.send(embed=embed, view=view)
         return
     
     embed = discord.Embed(
@@ -1792,7 +1796,8 @@ async def create_portfolio_embed_and_view(user_id):
             value="Use `!invest` or `/invest` to start building your portfolio!",
             inline=False
         )
-        return embed, None
+        view = PortfolioView(user_id, {})
+        return embed, view
     
     embed = discord.Embed(
         title="📊 Your Stock Portfolio",
@@ -1870,7 +1875,8 @@ async def create_portfolio_embed_and_view(user_id):
             value="Unable to fetch current market data. Please try again later.",
             inline=False
         )
-        return embed, None
+        view = PortfolioView(user_id, {})
+        return embed, view
     
     # Add stock details to embed (max 3 per field)
     for i in range(0, len(stock_details), 3):
