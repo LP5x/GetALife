@@ -367,7 +367,7 @@ async def salary(ctx):
     await ctx.send(f"You received ${total} (${base_salary} + ${bonus} streak bonus). Streak: {data['streak']} streak(s).")
 
 
-@bot.command()
+@bot.command(aliases=['bal'])
 async def balance(ctx):
     user_id = ctx.author.id
     data = get_user_data(user_id)
