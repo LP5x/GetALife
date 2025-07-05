@@ -110,6 +110,11 @@ async def give_money_slash(interaction: discord.Interaction, user: discord.User,
     data['wallet'] += amount
     update_user_data(user.id, data)
     await interaction.response.send_message(f"Gave ${amount:.2f} to {member.mention} (wallet).", ephemeral=True)
+    
+@bot.tree.command(name="leaderboard", description="Show the global net worth leaderboard.")
+async def leaderboard_slash(interaction: discord.Interaction):
+    await interaction.response.defer()
+    await send_global_leaderboard(interaction=interaction)
 
 @bot.tree.command(name="give_stock", description="[Admin] Give stock investment to any user")
 @app_commands.describe(user="User to give stock to", symbol="Stock symbol", amount="Amount to invest in the stock")
@@ -231,9 +236,11 @@ async def help_command(ctx):
     # Social Commands
     embed.add_field(
         name="🏆 Social Commands",
-        value="`!leaderboard` - Server wealth leaderboard",
+        value="`!leaderboard` or `!ldb` - Show the global net worth leaderboard",
         inline=False
     )
+
+    
     
     # Slash Commands
     embed.add_field(
@@ -1620,73 +1627,64 @@ async def sell(ctx, symbol: str, shares: float):
                 f"> Gain/Loss: `${gain:+.2f}` ({gain_percent:+.2f}%)"
             )
 
-
-@bot.command()
-async def leaderboard(ctx):
-    guild = ctx.guild
-    data = load_data()
+@bot.command(aliases=['ldb'])
+async def leaderboard(ctx=None, interaction=None):
+    """
+    Show the global leaderboard of top users by net worth.
+    Can be called from both classic commands (ctx) and slash commands (interaction).
+    """
+    data = db.reference('users').get() or {}
     rankings = []
 
-    for member in guild.members:
-        if member.bot:
-            continue
-        
-        # Try both string and integer user IDs
-        user_data = None
-        user_id_str = str(member.id)
-        user_id_int = member.id
-        
-        if data:
-            if user_id_str in data:
-                user_data = data[user_id_str]
-            elif str(user_id_int) in data:
-                user_data = data[str(user_id_int)]
-            # Also try getting data directly from Firebase if not in loaded data
+    for user_id, user_data in data.items():
+        try:
+            user_id_int = int(user_id)
+            if ctx:
+                user = ctx.guild.get_member(user_id_int) or await bot.fetch_user(user_id_int)
             else:
-                user_data = get_user_data(member.id)
-                # Only include if they have non-zero values
-                if (user_data.get('wallet', 0) == 0 and 
-                    user_data.get('bank', 0) == 0 and 
-                    not user_data.get('fds', []) and 
-                    not user_data.get('stocks', {})):
-                    continue
-        
-        if user_data:
-            # Calculate net worth properly
+                user = interaction.guild.get_member(user_id_int) or await bot.fetch_user(user_id_int)
+
+            if user.bot:
+                continue
+
             wallet = user_data.get('wallet', 0)
             bank = user_data.get('bank', 0)
-            
-            # Calculate FD value (all active FDs)
-            fd_value = 0
-            fds = user_data.get('fds', [])
-            for fd in fds:
-                if not fd.get('isWithdrawn', False):
-                    fd_value += fd.get('amount', 0)
-            
-            # Calculate stock value (invested amount)
-            stock_value = 0
-            stocks = user_data.get('stocks', {})
-            for symbol, info in stocks.items():
-                stock_value += info.get('invested', 0)
-            
-            net = wallet + bank + fd_value + stock_value
-            if net > 0:  # Only include users with positive net worth
-                rankings.append((member.display_name, net))
+            fd_value = sum(fd.get('amount', 0) for fd in user_data.get('fds', []) if not fd.get('isWithdrawn', False))
+            stock_value = sum(stock.get('invested', 0) for stock in user_data.get('stocks', {}).values())
+
+            net_worth = wallet + bank + fd_value + stock_value
+            if net_worth > 0:
+                rankings.append((user.name, net_worth))
+        except:
+            continue
 
     if not rankings:
-        await ctx.send("No users with financial data found yet. Use `!salary` to start earning!")
+        msg = "🚫 No users have financial data yet. Use `/salary` or `!salary` to begin!"
+        if interaction:
+            await interaction.followup.send(msg)
+        else:
+            await ctx.send(msg)
         return
 
     rankings.sort(key=lambda x: x[1], reverse=True)
 
     embed = discord.Embed(
-        title=f"🏆 Leaderboard for {guild.name}",
+        title="🌐 Global Leaderboard",
+        description="Top 10 users by net worth (wallet + bank + FDs + investments)",
         color=discord.Color.gold()
     )
-    for i, (name, net) in enumerate(rankings[:10], 1):
-        embed.add_field(name=f"#{i} - {name}", value=f"Net Worth: ${net:,.2f}", inline=False)
 
-    await ctx.send(embed=embed)
+    for i, (name, net) in enumerate(rankings[:10], 1):
+        embed.add_field(name=f"#{i} - {name}", value=f"**Net Worth:** ${net:,.2f}", inline=False)
+
+    embed.set_footer(text="Get rich or try again 💸")
+    embed.timestamp = datetime.utcnow()
+
+    if interaction:
+        await interaction.followup.send(embed=embed)
+    else:
+        await ctx.send(embed=embed)
+
     
 # Portfolio UI Components
 class PortfolioView(ui.View):
