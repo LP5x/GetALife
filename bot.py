@@ -217,7 +217,7 @@ async def help_command(ctx):
     # Fixed Deposit Commands
     embed.add_field(
         name="📈 Fixed Deposit Commands",
-        value="`!deposit_fd` or `!dfd <amount> [duration]` - Create FD (7-365 days)\n`!withdraw_fd` or `!wfd [fd_number]` - Withdraw specific FD\n`!fd_status` - Check all active FDs\n💡 Use k/m/b/t suffixes: `!dfd 10k 30` = $10,000 for 30 days",
+        value="`!deposit_fd` or `!dfd <amount> [duration]` - Create FD (7-365 days)\n`!withdraw_fd` or `!wfd [fd_number]` - Withdraw specific FD\n`!fd_status` or `!fds` - Check detailed FD status\n💡 Use k/m/b/t suffixes: `!dfd 10k 30` = $10,000 for 30 days",
         inline=False
     )
     
@@ -460,6 +460,16 @@ class BalanceView(ui.View):
         
         # Create and show portfolio embed
         embed, view = await create_portfolio_embed_and_view(interaction.user.id)
+        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+
+    @ui.button(label='📈 View FDs', style=discord.ButtonStyle.secondary, emoji='💰')
+    async def view_fds(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your balance panel!", ephemeral=True)
+            return
+        
+        # Show detailed FD management panel
+        embed, view = create_fd_embed_and_view(interaction.user.id)
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
     @ui.button(label='🔄 Refresh', style=discord.ButtonStyle.gray, emoji='♻️')
@@ -1026,26 +1036,126 @@ async def withdraw_fd(ctx, fd_number: int = None):
     else:
         msg = (f"FD#{fd_number}: ${fd['amount']:.2f} → ${fd_result['payout']:.2f} ({fd['duration']}d @ {fd['interestRate']*100:.2f}%/d)")
     await ctx.send(msg)
-@bot.command()
+@bot.command(aliases=['fds'])
 async def fd_status(ctx):
+    """Show detailed status of all your Fixed Deposits"""
     data = get_user_data(ctx.author.id)
     fds = data.get("fds", [])
-    if not fds or all(fd.get("isWithdrawn", False) for fd in fds):
-        await ctx.send("No active FDs.")
+    active_fds = [fd for fd in fds if not fd.get("isWithdrawn", False)]
+    
+    if not active_fds:
+        embed = discord.Embed(
+            title="📈 Your Fixed Deposits",
+            description="You don't have any active Fixed Deposits.",
+            color=discord.Color.orange()
+        )
+        embed.add_field(
+            name="🚀 Get Started",
+            value="Use `!deposit_fd <amount> [duration]` or `!dfd <amount> [duration]` to create your first FD!",
+            inline=False
+        )
+        await ctx.send(embed=embed)
         return
+    
+    embed = discord.Embed(
+        title="📈 Your Fixed Deposits - Detailed Status",
+        description=f"You have **{len(active_fds)}** active Fixed Deposits",
+        color=discord.Color.blue()
+    )
+    
     now = datetime.utcnow()
-    lines = []
-    for i, fd in enumerate(fds):
-        if fd.get("isWithdrawn", False):
-            continue
-        mature_time = datetime.fromisoformat(fd["matureTime"])
-        time_left = mature_time - now
-        days_left = max(0, (mature_time - now).days)
-        lines.append(f"FD#{i+1}: ${fd['amount']:.2f} | {fd['duration']}d @ {fd['interestRate']*100:.2f}%/d | {days_left}d left")
-    if lines:
-        await ctx.send("\n".join(lines))
-    else:
-        await ctx.send("No active FDs.")
+    total_invested = 0
+    total_matured_value = 0
+    matured_count = 0
+    
+    for i, fd in enumerate(active_fds):
+        amount = fd.get("amount", 0)
+        duration = fd.get("duration", 7)
+        rate = fd.get("interestRate", 0.05)
+        mature_str = fd.get("matureTime")
+        start_str = fd.get("startTime")
+        
+        total_invested += amount
+        
+        try:
+            mature_time = datetime.fromisoformat(mature_str)
+            start_time = datetime.fromisoformat(start_str) if start_str else None
+            
+            days_left = max(0, (mature_time - now).days)
+            hours_left = max(0, int((mature_time - now).total_seconds() / 3600)) % 24
+            
+            expected_payout = amount * ((1 + rate) ** duration)
+            
+            if now >= mature_time:
+                status_emoji = "✅"
+                status_text = "**MATURED - Ready to withdraw!**"
+                matured_count += 1
+                total_matured_value += expected_payout
+            else:
+                status_emoji = "🕒"
+                if days_left > 0:
+                    status_text = f"**{days_left} days, {hours_left} hours remaining**"
+                else:
+                    status_text = f"**{hours_left} hours remaining**"
+            
+            # Calculate progress
+            if start_time:
+                total_duration = (mature_time - start_time).total_seconds()
+                elapsed = (now - start_time).total_seconds()
+                progress = min(100, max(0, (elapsed / total_duration) * 100))
+                progress_bar = create_progress_bar(progress)
+            else:
+                progress_bar = "Progress unavailable"
+            
+            # Find original FD index for withdrawal reference
+            original_index = next(j for j, original_fd in enumerate(fds) if original_fd is fd)
+            
+            fd_info = (
+                f"{status_emoji} **FD #{original_index + 1}**\n"
+                f"💰 **Principal:** ${amount:,.2f}\n"
+                f"📅 **Duration:** {duration} days\n"
+                f"📈 **Rate:** {rate*100:.1f}% per day\n"
+                f"🎯 **Expected Payout:** ${expected_payout:,.2f}\n"
+                f"📊 **Progress:** {progress_bar}\n"
+                f"🕰️ **Status:** {status_text}\n"
+                f"📝 **Withdraw Command:** `!wfd {original_index + 1}`"
+            )
+            
+            embed.add_field(
+                name=f"Fixed Deposit #{original_index + 1}",
+                value=fd_info,
+                inline=True
+            )
+            
+        except Exception as e:
+            # Handle legacy or corrupted FDs
+            original_index = next(j for j, original_fd in enumerate(fds) if original_fd is fd)
+            embed.add_field(
+                name=f"FD #{original_index + 1} (Legacy)",
+                value=f"⚠️ **Amount:** ${amount:,.2f}\n**Status:** Legacy FD - details unavailable",
+                inline=True
+            )
+    
+    # Add summary
+    embed.add_field(
+        name="📋 Summary",
+        value=(
+            f"💰 **Total Invested:** ${total_invested:,.2f}\n"
+            f"✅ **Matured FDs:** {matured_count}\n"
+            f"💵 **Matured Value:** ${total_matured_value:,.2f}\n"
+            f"🕒 **Active FDs:** {len(active_fds) - matured_count}"
+        ),
+        inline=False
+    )
+    
+    embed.set_footer(text="Use !wfd <number> to withdraw a specific FD • Use !dfd <amount> [days] to create new FDs")
+    await ctx.send(embed=embed)
+
+def create_progress_bar(percentage, length=10):
+    """Create a visual progress bar"""
+    filled = int(length * percentage / 100)
+    bar = '█' * filled + '░' * (length - filled)
+    return f"{bar} {percentage:.1f}%"
 
 @bot.command()
 async def stock(ctx, symbol: str):
@@ -2035,4 +2145,5 @@ async def on_ready():
     asyncio.create_task(sync_and_start())
 
 bot.run(TOKEN)
+
 
