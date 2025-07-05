@@ -46,6 +46,10 @@ def parse_amount(amount_str):
     
     amount_str = str(amount_str).lower().strip()
     
+    # Handle empty string
+    if not amount_str:
+        raise ValueError("Amount cannot be empty")
+    
     # Remove any commas
     amount_str = amount_str.replace(',', '')
     
@@ -58,19 +62,33 @@ def parse_amount(amount_str):
     }
     
     # Check if string ends with a suffix
-    if amount_str[-1] in multipliers:
+    if len(amount_str) > 1 and amount_str[-1] in multipliers:
         suffix = amount_str[-1]
         number_part = amount_str[:-1]
+        
+        # Check if number part is empty (e.g., just "k")
+        if not number_part:
+            raise ValueError(f"Invalid amount format: {amount_str}")
+            
         try:
             base_amount = float(number_part)
+            if base_amount < 0:
+                raise ValueError("Amount cannot be negative")
             return base_amount * multipliers[suffix]
-        except ValueError:
+        except ValueError as e:
+            if "negative" in str(e):
+                raise e
             raise ValueError(f"Invalid amount format: {amount_str}")
     else:
         # No suffix, just parse as regular number
         try:
-            return float(amount_str)
-        except ValueError:
+            result = float(amount_str)
+            if result < 0:
+                raise ValueError("Amount cannot be negative")
+            return result
+        except ValueError as e:
+            if "negative" in str(e):
+                raise e
             raise ValueError(f"Invalid amount format: {amount_str}")
 
 @bot.tree.command(name="give_money", description="[Admin] Give money to any user (wallet)")
@@ -454,7 +472,7 @@ class BalanceView(ui.View):
         await interaction.response.edit_message(embed=embed, view=view)
 
 class QuickDepositModal(ui.Modal, title='Quick Bank Deposit'):
-    amount = ui.TextInput(label='Amount to Deposit', placeholder='Enter amount (e.g., 1000)', max_length=20)
+    amount = ui.TextInput(label='Amount to Deposit', placeholder='Enter amount (e.g., 1000, 5k, 2.5m)', max_length=20)
 
     async def on_submit(self, interaction: discord.Interaction):
         try:
@@ -481,7 +499,7 @@ class QuickDepositModal(ui.Modal, title='Quick Bank Deposit'):
             await interaction.response.send_message("Please enter a valid amount! Use numbers or k/m/b/t suffixes (e.g., 5k, 2.5m)", ephemeral=True)
 
 class QuickWithdrawModal(ui.Modal, title='Quick Bank Withdrawal'):
-    amount = ui.TextInput(label='Amount to Withdraw', placeholder='Enter amount (e.g., 500)', max_length=20)
+    amount = ui.TextInput(label='Amount to Withdraw', placeholder='Enter amount (e.g., 500, 2k, 1.5m)', max_length=20)
 
     async def on_submit(self, interaction: discord.Interaction):
         try:
@@ -825,7 +843,7 @@ class FDManagementView(ui.View):
         await interaction.edit_original_response(embed=embed, view=view)
 
 class CreateFDModal(ui.Modal, title='Create Fixed Deposit'):
-    amount = ui.TextInput(label='Amount to Deposit', placeholder='Enter amount (e.g., 1000)', max_length=20)
+    amount = ui.TextInput(label='Amount to Deposit', placeholder='Enter amount (e.g., 1000, 10k, 5m)', max_length=20)
     duration = ui.TextInput(label='Duration (days)', placeholder='Enter days (7-365, default: 7)', max_length=3, required=False)
 
     async def on_submit(self, interaction: discord.Interaction):
@@ -1076,7 +1094,7 @@ class StockInvestmentView(ui.View):
 
 class QuickInvestModal(ui.Modal, title='Quick Stock Investment'):
     symbol = ui.TextInput(label='Stock Symbol', placeholder='Enter symbol (e.g., AAPL, GOOGL)', max_length=10)
-    amount = ui.TextInput(label='Investment Amount', placeholder='Enter amount (e.g., 1000)', max_length=20)
+    amount = ui.TextInput(label='Investment Amount', placeholder='Enter amount (e.g., 1000, 5k, 2.5m)', max_length=20)
 
     async def on_submit(self, interaction: discord.Interaction):
         try:
