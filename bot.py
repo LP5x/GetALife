@@ -115,15 +115,15 @@ async def give_money_slash(interaction: discord.Interaction, user: discord.User,
 @bot.command(name="leaderboard", aliases=["ldb"])
 async def leaderboard(ctx):
     """Classic prefix version of the global leaderboard"""
-    await send_global_leaderboard(ctx=ctx)
+    await send_global_leaderboard(ctx=ctx, show_buttons=True)
     
 @bot.tree.command(name="leaderboard", description="Show the global net worth leaderboard.")
 async def leaderboard_slash(interaction: discord.Interaction):
     """Slash command version of the global leaderboard"""
     await interaction.response.defer()
-    await send_global_leaderboard(interaction=interaction)
+    await send_global_leaderboard(interaction=interaction, show_buttons=True)
 
-async def send_global_leaderboard(ctx=None, interaction=None):
+async def send_global_leaderboard(ctx=None, interaction=None, show_buttons=False):
     """
     Show the global leaderboard of top users by net worth.
     Can be called from both classic commands (ctx) and slash commands (interaction).
@@ -177,28 +177,38 @@ async def send_global_leaderboard(ctx=None, interaction=None):
             inline=False
         )
 
-    embed.set_footer(text="Get rich or try again 💸")
+    embed.set_footer(text="Get rich or try again 💸 • Use buttons below to navigate")
     embed.timestamp = datetime.utcnow()
 
+    view = LeaderboardView(is_global=True) if show_buttons else None
+    
     if interaction:
-        await interaction.followup.send(embed=embed)
+        if view:
+            await interaction.followup.send(embed=embed, view=view)
+        else:
+            await interaction.followup.send(embed=embed)
     else:
-        await ctx.send(embed=embed)
+        if view:
+            await ctx.send(embed=embed, view=view)
+        else:
+            await ctx.send(embed=embed)
 
 @bot.command(name="serverleaderboard", aliases=["sldb"])
 async def server_leaderboard(ctx):
     await send_server_filtered_leaderboard(
         guild=ctx.guild,
-        send=ctx.send
+        send=ctx.send,
+        show_buttons=True
     )
 @bot.tree.command(name="serverleaderboard", description="Show this server's leaderboard by net worth.")
 async def server_leaderboard_slash(interaction: discord.Interaction):
     await interaction.response.defer()
     await send_server_filtered_leaderboard(
         guild=interaction.guild,
-        send=interaction.followup.send
+        send=interaction.followup.send,
+        show_buttons=True
     )
-async def send_server_filtered_leaderboard(guild, send):
+async def send_server_filtered_leaderboard(guild, send, show_buttons=False):
     """
     Displays a per-server leaderboard by checking only the users who are in the current server,
     using the global 'users' Firebase structure.
@@ -243,10 +253,15 @@ async def send_server_filtered_leaderboard(guild, send):
             inline=False
         )
 
-    embed.set_footer(text="Only includes users in this server")
+    embed.set_footer(text="Only includes users in this server • Use buttons below to navigate")
     embed.timestamp = datetime.utcnow()
 
-    await send(embed=embed)
+    view = LeaderboardView(is_global=False, guild=guild) if show_buttons else None
+    
+    if view:
+        await send(embed=embed, view=view)
+    else:
+        await send(embed=embed)
 
 @bot.tree.command(name="give_stock", description="[Admin] Give stock investment to any user")
 @app_commands.describe(user="User to give stock to", symbol="Stock symbol", amount="Amount to invest in the stock")
@@ -616,6 +631,45 @@ class BalanceView(ui.View):
         # Show detailed FD status (same as !fds command)
         embed = await create_fd_status_embed(interaction.user.id)
         await interaction.response.send_message(embed=embed, ephemeral=True)
+
+# Leaderboard Navigation View
+class LeaderboardView(ui.View):
+    def __init__(self, is_global=True, guild=None):
+        super().__init__(timeout=300)
+        self.is_global = is_global
+        self.guild = guild
+
+    @ui.button(label='🌐 Global Leaderboard', style=discord.ButtonStyle.blurple, emoji='🌍', row=0)
+    async def switch_to_global(self, interaction: discord.Interaction, button: ui.Button):
+        if self.is_global:
+            await interaction.response.send_message("You're already viewing the global leaderboard!", ephemeral=True)
+            return
+        await interaction.response.defer()
+        await send_global_leaderboard(interaction=interaction, show_buttons=True)
+
+    @ui.button(label='🏛️ Server Leaderboard', style=discord.ButtonStyle.green, emoji='🏠', row=0)
+    async def switch_to_server(self, interaction: discord.Interaction, button: ui.Button):
+        if not self.is_global:
+            await interaction.response.send_message("You're already viewing the server leaderboard!", ephemeral=True)
+            return
+        await interaction.response.defer()
+        await send_server_filtered_leaderboard(
+            guild=interaction.guild,
+            send=interaction.followup.send,
+            show_buttons=True
+        )
+
+    @ui.button(label='🔄 Refresh', style=discord.ButtonStyle.gray, emoji='♻️', row=0)
+    async def refresh_leaderboard(self, interaction: discord.Interaction, button: ui.Button):
+        await interaction.response.defer()
+        if self.is_global:
+            await send_global_leaderboard(interaction=interaction, show_buttons=True)
+        else:
+            await send_server_filtered_leaderboard(
+                guild=interaction.guild,
+                send=interaction.followup.send,
+                show_buttons=True
+            )
 
 # --- Helper for FD status embed (fixes missing function) ---
 async def create_fd_status_embed(user_id):
