@@ -745,9 +745,28 @@ async def leaderboard(ctx):
     for member in guild.members:
         if member.bot:
             continue
-        user_id = str(member.id)
-        if user_id in data:
-            user_data = data[user_id]
+        
+        # Try both string and integer user IDs
+        user_data = None
+        user_id_str = str(member.id)
+        user_id_int = member.id
+        
+        if data:
+            if user_id_str in data:
+                user_data = data[user_id_str]
+            elif str(user_id_int) in data:
+                user_data = data[str(user_id_int)]
+            # Also try getting data directly from Firebase if not in loaded data
+            else:
+                user_data = get_user_data(member.id)
+                # Only include if they have non-zero values
+                if (user_data.get('wallet', 0) == 0 and 
+                    user_data.get('bank', 0) == 0 and 
+                    not user_data.get('fds', []) and 
+                    not user_data.get('stocks', {})):
+                    continue
+        
+        if user_data:
             # Calculate net worth properly
             wallet = user_data.get('wallet', 0)
             bank = user_data.get('bank', 0)
@@ -766,10 +785,11 @@ async def leaderboard(ctx):
                 stock_value += info.get('invested', 0)
             
             net = wallet + bank + fd_value + stock_value
-            rankings.append((member.display_name, net))
+            if net > 0:  # Only include users with positive net worth
+                rankings.append((member.display_name, net))
 
     if not rankings:
-        await ctx.send("No data available yet.")
+        await ctx.send("No users with financial data found yet. Use `!salary` to start earning!")
         return
 
     rankings.sort(key=lambda x: x[1], reverse=True)
@@ -1172,9 +1192,28 @@ async def leaderboard_slash(interaction: discord.Interaction):
     for member in guild.members:
         if member.bot:
             continue
-        user_id = str(member.id)
-        if user_id in data:
-            user_data = data[user_id]
+        
+        # Try both string and integer user IDs
+        user_data = None
+        user_id_str = str(member.id)
+        user_id_int = member.id
+        
+        if data:
+            if user_id_str in data:
+                user_data = data[user_id_str]
+            elif str(user_id_int) in data:
+                user_data = data[str(user_id_int)]
+            # Also try getting data directly from Firebase if not in loaded data
+            else:
+                user_data = get_user_data(member.id)
+                # Only include if they have non-zero values
+                if (user_data.get('wallet', 0) == 0 and 
+                    user_data.get('bank', 0) == 0 and 
+                    not user_data.get('fds', []) and 
+                    not user_data.get('stocks', {})):
+                    continue
+        
+        if user_data:
             # Calculate net worth properly
             wallet = user_data.get('wallet', 0)
             bank = user_data.get('bank', 0)
@@ -1193,9 +1232,10 @@ async def leaderboard_slash(interaction: discord.Interaction):
                 stock_value += info.get('invested', 0)
             
             net = wallet + bank + fd_value + stock_value
-            rankings.append((member.display_name, net))
+            if net > 0:  # Only include users with positive net worth
+                rankings.append((member.display_name, net))
     if not rankings:
-        await interaction.response.send_message("No data available yet.", ephemeral=True)
+        await interaction.response.send_message("No users with financial data found yet. Use `/salary` to start earning!", ephemeral=True)
         return
     rankings.sort(key=lambda x: x[1], reverse=True)
     embed = discord.Embed(
