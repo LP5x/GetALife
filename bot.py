@@ -1,3 +1,7 @@
+
+# --- ADMIN COMMANDS FOR Affan (Your friendly neighbourhood celestial) ---
+ADMIN_ID = "727786733500104715"
+
 import discord
 from discord.ext import commands, tasks
 from discord import app_commands
@@ -13,14 +17,181 @@ FINNHUB_API_KEY = os.getenv("FINNHUB_API_KEY")
 import firebase_admin
 from firebase_admin import credentials, db
 
-cred = credentials.Certificate("firebaseshit.json")  
-firebase_admin.initialize_app(cred, {
-    "databaseURL": "https://getalife-discord-default-rtdb.asia-southeast1.firebasedatabase.app"  
-})
+# Initialize Firebase only if not already initialized
+cred = credentials.Certificate("firebaseshit.json")
+if not firebase_admin._apps:
+    firebase_admin.initialize_app(cred, {
+        "databaseURL": "https://getalife-discord-default-rtdb.asia-southeast1.firebasedatabase.app"
+    })
 
 intents = discord.Intents.default()
 intents.message_content = True
-bot = commands.Bot(command_prefix='!', intents=intents)
+bot = commands.Bot(command_prefix='!', intents=intents, help_command=None)
+
+# --- ADMIN SLASH COMMANDS ---
+# List of allowed role names for admin commands (edit as needed)
+
+# --- ADMIN ROLES CONFIG ---
+ALLOWED_ADMIN_ROLE_NAMES = ["moderator", "owner"]  # Lowercase role names
+ALLOWED_ADMIN_ROLE_IDS = ["1387711928700506152", "1387709555756105801"]  # Role IDs as strings
+
+def has_allowed_role(interaction: discord.Interaction):
+    if not interaction.guild:
+        return False
+    member = interaction.guild.get_member(interaction.user.id)
+    if not member:
+        return False
+    for role in member.roles:
+        if role.name.lower() in ALLOWED_ADMIN_ROLE_NAMES:
+            return True
+        if str(role.id) in ALLOWED_ADMIN_ROLE_IDS:
+            return True
+    return False
+
+@bot.tree.command(name="give_money", description="[Admin] Give money to any user (wallet)")
+@app_commands.describe(user="User to give money to", amount="Amount to give")
+async def give_money_slash(interaction: discord.Interaction, user: discord.User, amount: float):
+    if not has_allowed_role(interaction):
+        await interaction.response.send_message("You are not authorized to use this command.", ephemeral=True)
+        return
+    if amount <= 0:
+        await interaction.response.send_message("Amount must be positive.", ephemeral=True)
+        return
+    # Try to get Member object for mention formatting, fallback to User
+    member = None
+    if interaction.guild:
+        member = interaction.guild.get_member(user.id)
+    if member is None:
+        member = user
+    data = get_user_data(user.id)
+    data['wallet'] += amount
+    update_user_data(user.id, data)
+    await interaction.response.send_message(f"Gave ${amount:.2f} to {member.mention} (wallet).", ephemeral=True)
+
+@bot.tree.command(name="give_stock", description="[Admin] Give stock shares to any user")
+@app_commands.describe(user="User to give stock to", symbol="Stock symbol", shares="Number of shares to give")
+async def give_stock_slash(interaction: discord.Interaction, user: discord.User, symbol: str, shares: float):
+    if not has_allowed_role(interaction):
+        await interaction.response.send_message("You are not authorized to use this command.", ephemeral=True)
+        return
+    if shares <= 0:
+        await interaction.response.send_message("Shares must be positive.", ephemeral=True)
+        return
+    symbol = symbol.upper()
+    # Try to get Member object for mention formatting, fallback to User
+    member = None
+    if interaction.guild:
+        member = interaction.guild.get_member(user.id)
+    if member is None:
+        member = user
+    data = get_user_data(user.id)
+    if symbol not in data['stocks']:
+        data['stocks'][symbol] = {"invested": 0.0, "shares": 0.0}
+    data['stocks'][symbol]['shares'] += shares
+    update_user_data(user.id, data)
+    await interaction.response.send_message(f"Gave {shares:.4f} shares of {symbol} to {member.mention}.", ephemeral=True)
+
+# --- ADMIN CLASSIC COMMANDS ---
+@bot.command()
+async def give_money(ctx, user: discord.Member, amount: float):
+    """Admin only: Give money to any user (wallet)."""
+    if str(ctx.author.id) != ADMIN_ID:
+        await ctx.send("You are not authorized to use this command.")
+        return
+    if amount <= 0:
+        await ctx.send("Amount must be positive.")
+        return
+    data = get_user_data(user.id)
+    data['wallet'] += amount
+    update_user_data(user.id, data)
+    await ctx.send(f"Gave ${amount:.2f} to {user.mention} (wallet).")
+
+@bot.command()
+async def give_stock(ctx, user: discord.Member, symbol: str, shares: float):
+    """Admin only: Give stock shares to any user."""
+    if str(ctx.author.id) != ADMIN_ID:
+        await ctx.send("You are not authorized to use this command.")
+        return
+    if shares <= 0:
+        await ctx.send("Shares must be positive.")
+        return
+    symbol = symbol.upper()
+    data = get_user_data(user.id)
+    if symbol not in data['stocks']:
+        data['stocks'][symbol] = {"invested": 0.0, "shares": 0.0}
+    data['stocks'][symbol]['shares'] += shares
+    update_user_data(user.id, data)
+    await ctx.send(f"Gave {shares:.4f} shares of {symbol} to {user.mention}.")
+# Custom help command
+@bot.command(name="help")
+async def help_command(ctx):
+    embed = discord.Embed(title="GetAlife Bot Help", color=discord.Color.blue())
+    embed.add_field(
+        name="!salary",
+        value="Claim your salary (12h cooldown, streak bonus)",
+        inline=False
+    )
+    embed.add_field(
+        name="!balance",
+        value="Show your wallet, bank, FDs, and stocks balance. FDs show all active and matured deposits.",
+        inline=False
+    )
+    embed.add_field(
+        name="!deposit_bank <amount>",
+        value="Deposit money from wallet to bank.",
+        inline=False
+    )
+    embed.add_field(
+        name="!withdraw_bank <amount>",
+        value="Withdraw money from bank to wallet.",
+        inline=False
+    )
+    embed.add_field(
+        name="!deposit_fd <amount> [duration]",
+        value="Deposit money into a Fixed Deposit. Optionally specify duration in days (default 7, max 365). Example: !deposit_fd 1000 30",
+        inline=False
+    )
+    embed.add_field(
+        name="!withdraw_fd",
+        value="Withdraw all matured FDs to your wallet.",
+        inline=False
+    )
+    embed.add_field(
+        name="!track_stock <symbol>",
+        value="Track a stock in this channel and get price updates.",
+        inline=False
+    )
+    embed.add_field(
+        name="!stock <symbol>",
+        value="Get the current price of a stock symbol.",
+        inline=False
+    )
+    embed.add_field(
+        name="!invest <symbol> <amount>",
+        value="Invest money in a stock.",
+        inline=False
+    )
+    embed.add_field(
+        name="!sell <symbol> <shares>",
+        value="Sell shares of a stock you own.",
+        inline=False
+    )
+    embed.add_field(
+        name="!portfolio",
+        value="Show your stock portfolio and gains/losses.",
+        inline=False
+    )
+    embed.add_field(
+        name="!leaderboard",
+        value="Show the server leaderboard by net worth.",
+        inline=False
+    )
+    embed.add_field(
+        name="/salary, /balance, /deposit_bank, /withdraw_bank, /deposit_fd, /withdraw_fd, /track_stock, /stock, /invest, /sell, /portfolio, /leaderboard",
+        value="All major commands are also available as slash commands! Use /deposit_fd <amount> <duration> for FD.",
+        inline=False
+    )
+    await ctx.send(embed=embed)
 
 TRACKED_STOCKS_FILE = os.path.join('data', 'tracked_stocks.json')
 def load_tracked_stocks():
@@ -123,12 +294,11 @@ def get_user_data(user_id):
     user_ref = db.reference(f'users/{user_id}')
     user_data = user_ref.get()
 
-    # If no data exists or it's missing required fields, initialize them
+    # New FD structure: list of FDs per user
     default_data = {
         "wallet": 0,
         "bank": 0,
-        "fd": 0,
-        "fd_timestamp": None,
+        "fds": [],  # List of FD dicts: {amount, start, duration, rate, matured}
         "last_salary_time": None,
         "stocks": {},
         "bank_interest_timestamp": None,
@@ -138,12 +308,23 @@ def get_user_data(user_id):
     if not user_data:
         user_data = default_data
     else:
-        # Ensure all keys exist
+        # Migrate old FD fields if present
+        if "fd" in user_data and user_data["fd"] > 0:
+            fd_obj = {
+                "amount": user_data["fd"],
+                "start": user_data.get("fd_timestamp", datetime.utcnow().isoformat()),
+                "duration": 7,  # default 7 days
+                "rate": 0.05,   # default 5% per day
+                "matured": False
+            }
+            user_data.setdefault("fds", []).append(fd_obj)
+            user_data["fd"] = 0
+            user_data["fd_timestamp"] = None
         for key, value in default_data.items():
             if key not in user_data:
                 user_data[key] = value
 
-    user_ref.set(user_data)  # Ensure data is saved with complete structure
+    user_ref.set(user_data)
     return user_data
 
 def update_user_data(user_id, user_data):
@@ -170,7 +351,7 @@ async def salary(ctx):
             remaining = timedelta(hours=12) - (now - last_time)
             await ctx.send(f"You already claimed your salary. Try again in {remaining}.")
             return
-        if now - last_time <= timedelta(hours=15):
+        if now - last_time <= timedelta(hours=24):
             data['streak'] += 1
         else:
             data['streak'] = 0
@@ -193,7 +374,40 @@ async def balance(ctx):
 
     wallet = data.get("wallet", 0.0)
     bank = data.get("bank", 0.0)
-    fd = data.get("fd", 0.0)
+    fds = data.get("fds", [])
+
+    # FD summary (robust to legacy/migrated FDs)
+    if fds:
+        fd_lines = []
+        now = datetime.utcnow()
+        for i, fd in enumerate(fds):
+            if fd.get("isWithdrawn", False):
+                continue
+            # Defensive: handle legacy FDs
+            amount = fd.get("amount", fd.get("fd", 0.0))
+            duration = fd.get("duration", 7)
+            rate = fd.get("interestRate", fd.get("rate", 0.05))
+            start_str = fd.get("startTime") or fd.get("start") or fd.get("fd_timestamp")
+            mature_str = fd.get("matureTime")
+            try:
+                start = datetime.fromisoformat(start_str) if start_str else None
+            except Exception:
+                start = None
+            try:
+                mature_time = datetime.fromisoformat(mature_str) if mature_str else (start + timedelta(days=duration) if start else None)
+            except Exception:
+                mature_time = None
+            if mature_time and now and start:
+                days_left = max(0, (mature_time - now).days)
+                payout = amount * ((1 + rate) ** duration)
+                status = "Matured" if now >= mature_time else f"{days_left}d left"
+                fd_lines.append(f"FD#{i+1}: ${amount:.2f} → ${payout:.2f} ({duration}d @ {rate*100:.2f}%/d) [{status}]")
+            else:
+                # Legacy/unknown FD
+                fd_lines.append(f"FD#{i+1}: ${amount:.2f} (legacy FD, details unavailable)")
+        fd_info = "\n".join(fd_lines) if fd_lines else "None"
+    else:
+        fd_info = "None"
 
     # Format stock holdings correctly
     if data.get('stocks'):
@@ -208,7 +422,7 @@ async def balance(ctx):
         f"**Your Balance:**\n"
         f"💵 Wallet: ${wallet:.2f}\n"
         f"🏦 Bank: ${bank:.2f}\n"
-        f"📈 Fixed Deposit: ${fd:.2f}\n"
+        f"📈 Fixed Deposits:\n{fd_info}\n"
         f"📊 Stocks:\n{stocks_info}"
     )
 
@@ -237,30 +451,200 @@ async def withdraw_bank(ctx, amount: float):
     update_user_data(ctx.author.id, data)
     await ctx.send(f"Withdrew ${amount} from bank to wallet.")
 
+
 @bot.command()
-async def deposit_fd(ctx, amount: float):
+async def deposit_fd(ctx, amount: float, duration: int = 7):
+    """
+    Deposit money into a Fixed Deposit. Optionally specify duration in days (default 7).
+    Usage: !deposit_fd <amount> [duration]
+    """
     data = get_user_data(ctx.author.id)
     if data['wallet'] < amount:
         await ctx.send("Insufficient wallet balance.")
         return
-    data['wallet'] -= amount
-    data['fd'] += amount
-    data['fd_timestamp'] = datetime.utcnow().isoformat()
-    update_user_data(ctx.author.id, data)
-    await ctx.send(f"Deposited ${amount} into FD.")
-
-@bot.command()
-async def withdraw_fd(ctx):
-    data = get_user_data(ctx.author.id)
-    if data['fd'] <= 0:
-        await ctx.send("You have no money in FD.")
+    if duration < 1 or duration > 365:
+        await ctx.send("Duration must be between 1 and 365 days.")
         return
-    amount = data['fd']
-    data['wallet'] += amount
-    data['fd'] = 0
-    data['fd_timestamp'] = None
+    # Interest rate by duration
+    if duration < 30:
+        rate = 0.05
+    elif duration < 60:
+        rate = 0.07
+    else:
+        rate = 0.10
+    now = datetime.utcnow()
+    mature_time = now + timedelta(days=duration)
+    fd_obj = {
+        "amount": amount,
+        "interestRate": rate,
+        "duration": duration,
+        "startTime": now.isoformat(),
+        "matureTime": mature_time.isoformat(),
+        "isWithdrawn": False
+    }
+    data['wallet'] -= amount
+    data.setdefault("fds", []).append(fd_obj)
     update_user_data(ctx.author.id, data)
-    await ctx.send(f"Withdrew ${amount:.2f} from FD.")
+    await ctx.send(f"FD created: ${amount} for {duration}d at {rate*100:.2f}%/day. Matures on {mature_time.date()}.")
+
+
+# --- FD WITHDRAWAL LOGIC FOR SINGLE FD WITH EARLY PENALTY ---
+def withdraw_single_fd(user_data, fd_index, penalty_rate=0.20):
+    """
+    Withdraw a specific FD by index for a user, applying early withdrawal penalty if not matured.
+    Returns a tuple: (success, message, fd_result or None)
+    fd_result: dict with fd info, payout, penalty_applied (bool), penalty_amount
+    """
+    now = datetime.utcnow()
+    fds = user_data.get("fds", [])
+    if fd_index < 0 or fd_index >= len(fds):
+        return False, "Invalid FD number.", None
+    fd = fds[fd_index]
+    if fd.get("isWithdrawn", False):
+        return False, "This FD is already withdrawn.", None
+    amount = fd.get("amount", 0)
+    interest_rate = fd.get("interestRate", fd.get("rate", 0.05))
+    duration = fd.get("duration", 7)
+    mature_time = fd.get("matureTime")
+    if isinstance(mature_time, str):
+        try:
+            mature_time = datetime.fromisoformat(mature_time)
+        except Exception:
+            mature_time = None
+    # Attempt to reconstruct mature_time if missing/invalid
+    if not mature_time:
+        # Try to reconstruct from startTime/start and duration
+        start_str = fd.get("startTime") or fd.get("start") or fd.get("fd_timestamp")
+        try:
+            start = datetime.fromisoformat(start_str) if start_str else None
+        except Exception:
+            start = None
+        if start and duration:
+            mature_time = start + timedelta(days=duration)
+            fd["matureTime"] = mature_time.isoformat()
+        else:
+            # Mark as withdrawn and skip
+            fd["isWithdrawn"] = True
+            return False, "This FD is legacy/corrupted and has been skipped. It cannot be withdrawn.", None
+    # Check maturity
+    if now >= mature_time:
+        payout = amount * ((1 + interest_rate) ** duration)
+        penalty_applied = False
+        penalty_amount = 0
+    else:
+        penalty_amount = amount * penalty_rate
+        payout = amount - penalty_amount
+        penalty_applied = True
+    fd["isWithdrawn"] = True
+    user_data["wallet"] += payout
+    fd_result = {
+        "fd": fd,
+        "payout": payout,
+        "penalty_applied": penalty_applied,
+        "penalty_amount": penalty_amount
+    }
+    return True, None, fd_result
+
+# --- FD WITHDRAWAL LOGIC WITH EARLY PENALTY ---
+def withdraw_fd(user_data, penalty_rate=0.20):
+    """
+    Withdraw all non-withdrawn FDs for a user, applying early withdrawal penalty if not matured.
+    Returns a tuple: (total_payout, list_of_fd_results)
+    Each fd_result: dict with fd info, payout, penalty_applied (bool), penalty_amount
+    """
+    now = datetime.utcnow()
+    total_payout = 0
+    fd_results = []
+    for fd in user_data.get("fds", []):
+        if fd.get("isWithdrawn", False):
+            continue
+        amount = fd.get("amount", 0)
+        interest_rate = fd.get("interestRate", fd.get("rate", 0.05))
+        duration = fd.get("duration", 7)
+        mature_time = fd.get("matureTime")
+        if isinstance(mature_time, str):
+            mature_time = datetime.fromisoformat(mature_time)
+        # Check maturity
+        if now >= mature_time:
+            payout = amount * ((1 + interest_rate) ** duration)
+            penalty_applied = False
+            penalty_amount = 0
+        else:
+            penalty_amount = amount * penalty_rate
+            payout = amount - penalty_amount
+            penalty_applied = True
+        fd["isWithdrawn"] = True
+        total_payout += payout
+        fd_results.append({
+            "fd": fd,
+            "payout": payout,
+            "penalty_applied": penalty_applied,
+            "penalty_amount": penalty_amount
+        })
+    user_data["wallet"] += total_payout
+    return total_payout, fd_results
+
+
+# Withdraw a specific FD by number (classic command)
+@bot.command()
+async def withdraw_fd(ctx, fd_number: int = None):
+    data = get_user_data(ctx.author.id)
+    fds = data.get("fds", [])
+    active_fds = [fd for fd in fds if not fd.get("isWithdrawn", False)]
+    if not active_fds:
+        await ctx.send("You have no active FDs.")
+        return
+    if fd_number is None:
+        # Show list of active FDs
+        msg = "Your active FDs:\n"
+        for i, fd in enumerate(fds):
+            if fd.get("isWithdrawn", False):
+                continue
+            amount = fd.get("amount", 0)
+            duration = fd.get("duration", 7)
+            rate = fd.get("interestRate", fd.get("rate", 0.05))
+            mature_time = fd.get("matureTime")
+            if isinstance(mature_time, str):
+                mature_time = datetime.fromisoformat(mature_time)
+            now = datetime.utcnow()
+            days_left = max(0, (mature_time - now).days)
+            status = "Matured" if now >= mature_time else f"{days_left}d left"
+            msg += f"FD#{i+1}: ${amount:.2f} | {duration}d @ {rate*100:.2f}%/d | {status}\n"
+        msg += "\nTo withdraw, use: !withdraw_fd <fd_number> (e.g. !withdraw_fd 2)"
+        await ctx.send(msg)
+        return
+    fd_index = fd_number - 1
+    success, error_msg, fd_result = withdraw_single_fd(data, fd_index)
+    if not success:
+        await ctx.send(error_msg)
+        return
+    update_user_data(ctx.author.id, data)
+    fd = fd_result["fd"]
+    if fd_result["penalty_applied"]:
+        msg = (f"FD#{fd_number}: ${fd['amount']:.2f} → ${fd_result['payout']:.2f} (Early withdrawal, 20% penalty: -${fd_result['penalty_amount']:.2f})")
+    else:
+        msg = (f"FD#{fd_number}: ${fd['amount']:.2f} → ${fd_result['payout']:.2f} ({fd['duration']}d @ {fd['interestRate']*100:.2f}%/d)")
+    await ctx.send(msg)
+@bot.command()
+async def fd_status(ctx):
+    data = get_user_data(ctx.author.id)
+    fds = data.get("fds", [])
+    if not fds or all(fd.get("isWithdrawn", False) for fd in fds):
+        await ctx.send("No active FDs.")
+        return
+    now = datetime.utcnow()
+    lines = []
+    for i, fd in enumerate(fds):
+        if fd.get("isWithdrawn", False):
+            continue
+        mature_time = datetime.fromisoformat(fd["matureTime"])
+        time_left = mature_time - now
+        days_left = max(0, (mature_time - now).days)
+        lines.append(f"FD#{i+1}: ${fd['amount']:.2f} | {fd['duration']}d @ {fd['interestRate']*100:.2f}%/d | {days_left}d left")
+    if lines:
+        await ctx.send("\n".join(lines))
+    else:
+        await ctx.send("No active FDs.")
 
 @bot.command()
 async def stock(ctx, symbol: str):
@@ -364,7 +748,24 @@ async def leaderboard(ctx):
         user_id = str(member.id)
         if user_id in data:
             user_data = data[user_id]
-            net = user_data['wallet'] + user_data['bank'] + user_data['fd'] + sum(user_data['stocks'].values())
+            # Calculate net worth properly
+            wallet = user_data.get('wallet', 0)
+            bank = user_data.get('bank', 0)
+            
+            # Calculate FD value (all active FDs)
+            fd_value = 0
+            fds = user_data.get('fds', [])
+            for fd in fds:
+                if not fd.get('isWithdrawn', False):
+                    fd_value += fd.get('amount', 0)
+            
+            # Calculate stock value (invested amount)
+            stock_value = 0
+            stocks = user_data.get('stocks', {})
+            for symbol, info in stocks.items():
+                stock_value += info.get('invested', 0)
+            
+            net = wallet + bank + fd_value + stock_value
             rankings.append((member.display_name, net))
 
     if not rankings:
@@ -449,12 +850,9 @@ async def apply_fd_interest():
     all_data = load_data()
     now = datetime.utcnow()
     for user_id, data in all_data.items():
-        if data['fd'] > 0 and data['fd_timestamp']:
-            last_ts = datetime.fromisoformat(data['fd_timestamp'])
-            days = (now - last_ts).days
-            if days > 0:
-                data['fd'] *= (1.05) ** days
-                data['fd_timestamp'] = now.isoformat()
+        # FD interest: nothing to do, FDs are handled at creation/withdrawal now
+        # This block is kept for compatibility and future logic if needed
+        # Bank interest
         if data['bank'] > 0:
             last_bank_ts = data.get('bank_interest_timestamp')
             if last_bank_ts:
@@ -470,51 +868,95 @@ async def apply_fd_interest():
 # --- SLASH COMMANDS START ---
 @bot.tree.command(name="salary", description="Claim your salary (12h cooldown, streak bonus)")
 async def salary_slash(interaction: discord.Interaction):
-    user_id = interaction.user.id
-    data = get_user_data(user_id)
-    now = datetime.utcnow()
-    if data['last_salary_time']:
-        last_time = datetime.fromisoformat(data['last_salary_time'])
-        if now - last_time < timedelta(hours=12):
-            remaining = timedelta(hours=12) - (now - last_time)
-            await interaction.response.send_message(f"You already claimed your salary. Try again in {remaining}.", ephemeral=True)
-            return
-        if now - last_time <= timedelta(hours=15):
-            data['streak'] += 1
+    try:
+        user_id = interaction.user.id
+        data = get_user_data(user_id)
+        now = datetime.utcnow()
+        if data['last_salary_time']:
+            last_time = datetime.fromisoformat(data['last_salary_time'])
+            if now - last_time < timedelta(hours=12):
+                remaining = timedelta(hours=12) - (now - last_time)
+                await interaction.response.send_message(f"You already claimed your salary. Try again in {remaining}.", ephemeral=True)
+                return
+            if now - last_time <= timedelta(hours=24):
+                data['streak'] += 1
+            else:
+                data['streak'] = 0
         else:
             data['streak'] = 0
-    else:
-        data['streak'] = 0
-    base_salary = 1000
-    bonus = data['streak'] * 50
-    total = base_salary + bonus
-    data['wallet'] += total
-    data['last_salary_time'] = now.isoformat()
-    update_user_data(user_id, data)
-    await interaction.response.send_message(f"You received ${total} (${base_salary} + ${bonus} streak bonus). Streak: {data['streak']} streak(s).", ephemeral=True)
+        base_salary = 1000
+        bonus = data['streak'] * 50
+        total = base_salary + bonus
+        data['wallet'] += total
+        data['last_salary_time'] = now.isoformat()
+        update_user_data(user_id, data)
+        await interaction.response.send_message(f"You received ${total} (${base_salary} + ${bonus} streak bonus). Streak: {data['streak']} streak(s).", ephemeral=True)
+    except Exception as e:
+        print(f"Error in /salary: {e}")
+        try:
+            await interaction.response.send_message("An error occurred while processing your request.", ephemeral=True)
+        except:
+            pass
 
 @bot.tree.command(name="balance", description="Show your wallet, bank, FD, and stocks balance")
 async def balance_slash(interaction: discord.Interaction):
-    user_id = interaction.user.id
-    data = get_user_data(user_id)
-    wallet = data.get("wallet", 0.0)
-    bank = data.get("bank", 0.0)
-    fd = data.get("fd", 0.0)
-    if data.get('stocks'):
-        stocks_info = "\n".join([
-            f"{symbol.upper()}: {info.get('shares', 0):.4f} shares, Invested: ${info.get('invested', 0):.2f}"
-            for symbol, info in data['stocks'].items()
-        ])
-    else:
-        stocks_info = "None"
-    message = (
-        f"**Your Balance:**\n"
-        f"💵 Wallet: ${wallet:.2f}\n"
-        f"🏦 Bank: ${bank:.2f}\n"
-        f"📈 Fixed Deposit: ${fd:.2f}\n"
-        f"📊 Stocks:\n{stocks_info}"
-    )
-    await interaction.response.send_message(message, ephemeral=True)
+    try:
+        user_id = interaction.user.id
+        data = get_user_data(user_id)
+        wallet = data.get("wallet", 0.0)
+        bank = data.get("bank", 0.0)
+        fds = data.get("fds", [])
+        # FD summary (robust to legacy/migrated FDs)
+        if fds:
+            fd_lines = []
+            now = datetime.utcnow()
+            for i, fd in enumerate(fds):
+                if fd.get("isWithdrawn", False):
+                    continue
+                amount = fd.get("amount", fd.get("fd", 0.0))
+                duration = fd.get("duration", 7)
+                rate = fd.get("interestRate", fd.get("rate", 0.05))
+                start_str = fd.get("startTime") or fd.get("start") or fd.get("fd_timestamp")
+                mature_str = fd.get("matureTime")
+                try:
+                    start = datetime.fromisoformat(start_str) if start_str else None
+                except Exception:
+                    start = None
+                try:
+                    mature_time = datetime.fromisoformat(mature_str) if mature_str else (start + timedelta(days=duration) if start else None)
+                except Exception:
+                    mature_time = None
+                if mature_time and now and start:
+                    days_left = max(0, (mature_time - now).days)
+                    payout = amount * ((1 + rate) ** duration)
+                    status = "Matured" if now >= mature_time else f"{days_left}d left"
+                    fd_lines.append(f"FD#{i+1}: ${amount:.2f} → ${payout:.2f} ({duration}d @ {rate*100:.2f}%/d) [{status}]")
+                else:
+                    fd_lines.append(f"FD#{i+1}: ${amount:.2f} (legacy FD, details unavailable)")
+            fd_info = "\n".join(fd_lines) if fd_lines else "None"
+        else:
+            fd_info = "None"
+        if data.get('stocks'):
+            stocks_info = "\n".join([
+                f"{symbol.upper()}: {info.get('shares', 0):.4f} shares, Invested: ${info.get('invested', 0):.2f}"
+                for symbol, info in data['stocks'].items()
+            ])
+        else:
+            stocks_info = "None"
+        message = (
+            f"**Your Balance:**\n"
+            f"💵 Wallet: ${wallet:.2f}\n"
+            f"🏦 Bank: ${bank:.2f}\n"
+            f"📈 Fixed Deposits:\n{fd_info}\n"
+            f"📊 Stocks:\n{stocks_info}"
+        )
+        await interaction.response.send_message(message, ephemeral=True)
+    except Exception as e:
+        print(f"Error in /balance: {e}")
+        try:
+            await interaction.response.send_message("An error occurred while processing your request.", ephemeral=True)
+        except:
+            pass
 
 @bot.tree.command(name="deposit_bank", description="Deposit money from wallet to bank")
 @app_commands.describe(amount="Amount to deposit")
@@ -541,30 +983,104 @@ async def withdraw_bank_slash(interaction: discord.Interaction, amount: float):
     await interaction.response.send_message(f"Withdrew ${amount} from bank to wallet.", ephemeral=True)
 
 @bot.tree.command(name="deposit_fd", description="Deposit money from wallet to fixed deposit")
-@app_commands.describe(amount="Amount to deposit in FD")
-async def deposit_fd_slash(interaction: discord.Interaction, amount: float):
+@app_commands.describe(amount="Amount to deposit in FD", duration="Duration in days (1-365)")
+async def deposit_fd_slash(interaction: discord.Interaction, amount: float, duration: int = 7):
+    """
+    Deposit money into a Fixed Deposit. Optionally specify duration in days (default 7).
+    """
     data = get_user_data(interaction.user.id)
     if data['wallet'] < amount:
         await interaction.response.send_message("Insufficient wallet balance.", ephemeral=True)
         return
-    data['wallet'] -= amount
-    data['fd'] += amount
-    data['fd_timestamp'] = datetime.utcnow().isoformat()
-    update_user_data(interaction.user.id, data)
-    await interaction.response.send_message(f"Deposited ${amount} into FD.", ephemeral=True)
-
-@bot.tree.command(name="withdraw_fd", description="Withdraw all money from fixed deposit to wallet")
-async def withdraw_fd_slash(interaction: discord.Interaction):
-    data = get_user_data(interaction.user.id)
-    if data['fd'] <= 0:
-        await interaction.response.send_message("You have no money in FD.", ephemeral=True)
+    if duration < 1 or duration > 365:
+        await interaction.response.send_message("Duration must be between 1 and 365 days.", ephemeral=True)
         return
-    amount = data['fd']
-    data['wallet'] += amount
-    data['fd'] = 0
-    data['fd_timestamp'] = None
+    # Interest rate by duration
+    if duration < 30:
+        rate = 0.05
+    elif duration < 60:
+        rate = 0.07
+    else:
+        rate = 0.10
+    now = datetime.utcnow()
+    mature_time = now + timedelta(days=duration)
+    fd_obj = {
+        "amount": amount,
+        "interestRate": rate,
+        "duration": duration,
+        "startTime": now.isoformat(),
+        "matureTime": mature_time.isoformat(),
+        "isWithdrawn": False
+    }
+    data['wallet'] -= amount
+    data.setdefault("fds", []).append(fd_obj)
     update_user_data(interaction.user.id, data)
-    await interaction.response.send_message(f"Withdrew ${amount:.2f} from FD.", ephemeral=True)
+    await interaction.response.send_message(f"FD created: ${amount} for {duration}d at {rate*100:.2f}%/day. Matures on {mature_time.date()}.", ephemeral=True)
+
+
+# Withdraw a specific FD by number (slash command)
+from discord import SelectOption
+from discord.ui import View, Select
+
+@bot.tree.command(name="withdraw_fd", description="Withdraw a specific FD by number")
+@app_commands.describe(fd_number="FD number to withdraw (see /fd_status)")
+async def withdraw_fd_slash(interaction: discord.Interaction, fd_number: int = None):
+    data = get_user_data(interaction.user.id)
+    fds = data.get("fds", [])
+    active_fds = [fd for fd in fds if not fd.get("isWithdrawn", False)]
+    if not active_fds:
+        await interaction.response.send_message("You have no active FDs.", ephemeral=True)
+        return
+    if fd_number is None:
+        # Show list of active FDs
+        msg = "Your active FDs:\n"
+        for i, fd in enumerate(fds):
+            if fd.get("isWithdrawn", False):
+                continue
+            amount = fd.get("amount", 0)
+            duration = fd.get("duration", 7)
+            rate = fd.get("interestRate", fd.get("rate", 0.05))
+            mature_time = fd.get("matureTime")
+            if isinstance(mature_time, str):
+                mature_time = datetime.fromisoformat(mature_time)
+            now = datetime.utcnow()
+            days_left = max(0, (mature_time - now).days)
+            status = "Matured" if now >= mature_time else f"{days_left}d left"
+            msg += f"FD#{i+1}: ${amount:.2f} | {duration}d @ {rate*100:.2f}%/d | {status}\n"
+        msg += "\nTo withdraw, use: /withdraw_fd fd_number:<number> (e.g. /withdraw_fd fd_number:2)"
+        await interaction.response.send_message(msg, ephemeral=True)
+        return
+    fd_index = fd_number - 1
+    success, error_msg, fd_result = withdraw_single_fd(data, fd_index)
+    if not success:
+        await interaction.response.send_message(error_msg, ephemeral=True)
+        return
+    update_user_data(interaction.user.id, data)
+    fd = fd_result["fd"]
+    if fd_result["penalty_applied"]:
+        msg = (f"FD#{fd_number}: ${fd['amount']:.2f} → ${fd_result['payout']:.2f} (Early withdrawal, 20% penalty: -${fd_result['penalty_amount']:.2f})")
+    else:
+        msg = (f"FD#{fd_number}: ${fd['amount']:.2f} → ${fd_result['payout']:.2f} ({fd['duration']}d @ {fd['interestRate']*100:.2f}%/d)")
+    await interaction.response.send_message(msg, ephemeral=True)
+@bot.tree.command(name="fd_status", description="Show all active (non-withdrawn) FDs and time remaining until maturity.")
+async def fd_status_slash(interaction: discord.Interaction):
+    data = get_user_data(interaction.user.id)
+    fds = data.get("fds", [])
+    if not fds or all(fd.get("isWithdrawn", False) for fd in fds):
+        await interaction.response.send_message("No active FDs.", ephemeral=True)
+        return
+    now = datetime.utcnow()
+    lines = []
+    for i, fd in enumerate(fds):
+        if fd.get("isWithdrawn", False):
+            continue
+        mature_time = datetime.fromisoformat(fd["matureTime"])
+        days_left = max(0, (mature_time - now).days)
+        lines.append(f"FD#{i+1}: ${fd['amount']:.2f} | {fd['duration']}d @ {fd['interestRate']*100:.2f}%/d | {days_left}d left")
+    if lines:
+        await interaction.response.send_message("\n".join(lines), ephemeral=True)
+    else:
+        await interaction.response.send_message("No active FDs.", ephemeral=True)
 
 @bot.tree.command(name="stock", description="Get the current price of a stock symbol")
 @app_commands.describe(symbol="Stock symbol (e.g. AAPL)")
@@ -659,7 +1175,24 @@ async def leaderboard_slash(interaction: discord.Interaction):
         user_id = str(member.id)
         if user_id in data:
             user_data = data[user_id]
-            net = user_data['wallet'] + user_data['bank'] + user_data['fd'] + sum(user_data['stocks'].values())
+            # Calculate net worth properly
+            wallet = user_data.get('wallet', 0)
+            bank = user_data.get('bank', 0)
+            
+            # Calculate FD value (all active FDs)
+            fd_value = 0
+            fds = user_data.get('fds', [])
+            for fd in fds:
+                if not fd.get('isWithdrawn', False):
+                    fd_value += fd.get('amount', 0)
+            
+            # Calculate stock value (invested amount)
+            stock_value = 0
+            stocks = user_data.get('stocks', {})
+            for symbol, info in stocks.items():
+                stock_value += info.get('invested', 0)
+            
+            net = wallet + bank + fd_value + stock_value
             rankings.append((member.display_name, net))
     if not rankings:
         await interaction.response.send_message("No data available yet.", ephemeral=True)
@@ -726,11 +1259,21 @@ async def portfolio_slash(interaction: discord.Interaction):
 # --- SLASH COMMANDS END ---
 
 
+
 @bot.event
 async def on_ready():
     import asyncio
     async def sync_and_start():
+        # --- FORCE GUILD SYNC FOR INSTANT SLASH COMMAND UPDATES ---
+        GUILD_ID = 940506967741460521  # Set to your actual server's ID
+        try:
+            await bot.tree.sync(guild=discord.Object(id=GUILD_ID))
+            print(f"Synced slash commands to guild {GUILD_ID}.")
+        except Exception as e:
+            print(f"Guild sync failed: {e}")
+        # Also keep global sync for other servers
         await bot.tree.sync()
+        print("Synced global slash commands.")
         apply_fd_interest.start()
         stock_tracking_loop.start()
         print(f"Bot is ready. Logged in as {bot.user}")
