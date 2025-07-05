@@ -339,7 +339,7 @@ def save_data(data):
 
 
 
-@bot.command()
+@bot.command(aliases=['sal'])
 async def salary(ctx):
     user_id = ctx.author.id
     data = get_user_data(user_id)
@@ -367,7 +367,7 @@ async def salary(ctx):
     await ctx.send(f"You received ${total} (${base_salary} + ${bonus} streak bonus). Streak: {data['streak']} streak(s).")
 
 
-@bot.command()
+@bot.command(aliases=['bal'])
 async def balance(ctx):
     user_id = ctx.author.id
     data = get_user_data(user_id)
@@ -429,7 +429,7 @@ async def balance(ctx):
     await ctx.send(message)
 
 
-@bot.command()
+@bot.command(aliases=['dbk'])
 async def deposit_bank(ctx, amount: float):
     data = get_user_data(ctx.author.id)
     if data['wallet'] < amount:
@@ -440,7 +440,7 @@ async def deposit_bank(ctx, amount: float):
     update_user_data(ctx.author.id, data)
     await ctx.send(f"Deposited ${amount} into bank.")
 
-@bot.command()
+@bot.command(aliases=['wbk'])
 async def withdraw_bank(ctx, amount: float):
     data = get_user_data(ctx.author.id)
     if data['bank'] < amount:
@@ -452,7 +452,7 @@ async def withdraw_bank(ctx, amount: float):
     await ctx.send(f"Withdrew ${amount} from bank to wallet.")
 
 
-@bot.command()
+@bot.command(aliases=['dfd'])
 async def deposit_fd(ctx, amount: float, duration: int = 7):
     """
     Deposit money into a Fixed Deposit. Optionally specify duration in days (default 7).
@@ -586,7 +586,7 @@ def withdraw_fd(user_data, penalty_rate=0.20):
 
 
 # Withdraw a specific FD by number (classic command)
-@bot.command()
+@bot.command(aliases=['wfd'])
 async def withdraw_fd(ctx, fd_number: int = None):
     data = get_user_data(ctx.author.id)
     fds = data.get("fds", [])
@@ -660,7 +660,7 @@ async def stock(ctx, symbol: str):
             else:
                 await ctx.send("Error fetching stock data.")
 
-@bot.command()
+@bot.command(aliases=['inv'])
 async def invest(ctx, symbol: str, amount: float):
     data = get_user_data(ctx.author.id)
     if data['wallet'] < amount:
@@ -745,9 +745,28 @@ async def leaderboard(ctx):
     for member in guild.members:
         if member.bot:
             continue
-        user_id = str(member.id)
-        if user_id in data:
-            user_data = data[user_id]
+        
+        # Try both string and integer user IDs
+        user_data = None
+        user_id_str = str(member.id)
+        user_id_int = member.id
+        
+        if data:
+            if user_id_str in data:
+                user_data = data[user_id_str]
+            elif str(user_id_int) in data:
+                user_data = data[str(user_id_int)]
+            # Also try getting data directly from Firebase if not in loaded data
+            else:
+                user_data = get_user_data(member.id)
+                # Only include if they have non-zero values
+                if (user_data.get('wallet', 0) == 0 and 
+                    user_data.get('bank', 0) == 0 and 
+                    not user_data.get('fds', []) and 
+                    not user_data.get('stocks', {})):
+                    continue
+        
+        if user_data:
             # Calculate net worth properly
             wallet = user_data.get('wallet', 0)
             bank = user_data.get('bank', 0)
@@ -766,10 +785,11 @@ async def leaderboard(ctx):
                 stock_value += info.get('invested', 0)
             
             net = wallet + bank + fd_value + stock_value
-            rankings.append((member.display_name, net))
+            if net > 0:  # Only include users with positive net worth
+                rankings.append((member.display_name, net))
 
     if not rankings:
-        await ctx.send("No data available yet.")
+        await ctx.send("No users with financial data found yet. Use `!salary` to start earning!")
         return
 
     rankings.sort(key=lambda x: x[1], reverse=True)
@@ -783,7 +803,7 @@ async def leaderboard(ctx):
 
     await ctx.send(embed=embed)
     
-@bot.command()
+@bot.command(aliases=['pf'])
 async def portfolio(ctx):
     user_id = str(ctx.author.id)
     data = get_user_data(user_id)
@@ -1172,9 +1192,28 @@ async def leaderboard_slash(interaction: discord.Interaction):
     for member in guild.members:
         if member.bot:
             continue
-        user_id = str(member.id)
-        if user_id in data:
-            user_data = data[user_id]
+        
+        # Try both string and integer user IDs
+        user_data = None
+        user_id_str = str(member.id)
+        user_id_int = member.id
+        
+        if data:
+            if user_id_str in data:
+                user_data = data[user_id_str]
+            elif str(user_id_int) in data:
+                user_data = data[str(user_id_int)]
+            # Also try getting data directly from Firebase if not in loaded data
+            else:
+                user_data = get_user_data(member.id)
+                # Only include if they have non-zero values
+                if (user_data.get('wallet', 0) == 0 and 
+                    user_data.get('bank', 0) == 0 and 
+                    not user_data.get('fds', []) and 
+                    not user_data.get('stocks', {})):
+                    continue
+        
+        if user_data:
             # Calculate net worth properly
             wallet = user_data.get('wallet', 0)
             bank = user_data.get('bank', 0)
@@ -1193,9 +1232,10 @@ async def leaderboard_slash(interaction: discord.Interaction):
                 stock_value += info.get('invested', 0)
             
             net = wallet + bank + fd_value + stock_value
-            rankings.append((member.display_name, net))
+            if net > 0:  # Only include users with positive net worth
+                rankings.append((member.display_name, net))
     if not rankings:
-        await interaction.response.send_message("No data available yet.", ephemeral=True)
+        await interaction.response.send_message("No users with financial data found yet. Use `/salary` to start earning!", ephemeral=True)
         return
     rankings.sort(key=lambda x: x[1], reverse=True)
     embed = discord.Embed(
@@ -1264,16 +1304,12 @@ async def portfolio_slash(interaction: discord.Interaction):
 async def on_ready():
     import asyncio
     async def sync_and_start():
-        # --- FORCE GUILD SYNC FOR INSTANT SLASH COMMAND UPDATES ---
-        GUILD_ID = 940506967741460521  # Set to your actual server's ID
+        # --- GLOBAL SLASH COMMAND SYNC FOR ALL GUILDS ---
         try:
-            await bot.tree.sync(guild=discord.Object(id=GUILD_ID))
-            print(f"Synced slash commands to guild {GUILD_ID}.")
+            await bot.tree.sync()
+            print("Synced slash commands globally to all guilds.")
         except Exception as e:
-            print(f"Guild sync failed: {e}")
-        # Also keep global sync for other servers
-        await bot.tree.sync()
-        print("Synced global slash commands.")
+            print(f"Global sync failed: {e}")
         apply_fd_interest.start()
         stock_tracking_loop.start()
         print(f"Bot is ready. Logged in as {bot.user}")
