@@ -125,72 +125,59 @@ async def give_stock(ctx, user: discord.Member, symbol: str, shares: float):
 # Custom help command
 @bot.command(name="help")
 async def help_command(ctx):
-    embed = discord.Embed(title="GetAlife Bot Help", color=discord.Color.blue())
+    embed = discord.Embed(title="💰 GetAlife Bot Help", description="Financial simulation bot with salary, banking, investments & more!", color=discord.Color.blue())
+    
+    # Basic Commands
     embed.add_field(
-        name="!salary",
-        value="Claim your salary (12h cooldown, streak bonus)",
+        name="💵 Basic Commands",
+        value="`!salary` or `!sal` - Claim your salary (12h cooldown, streak bonus)\n`!balance` or `!bal` - Show your complete financial status",
         inline=False
     )
+    
+    # Banking Commands
     embed.add_field(
-        name="!balance",
-        value="Show your wallet, bank, FDs, and stocks balance. FDs show all active and matured deposits.",
+        name="🏦 Banking Commands",
+        value="`!deposit_bank` or `!dbk <amount>` - Deposit money to bank\n`!withdraw_bank` or `!wbk <amount>` - Withdraw money from bank",
         inline=False
     )
+    
+    # Fixed Deposit Commands
     embed.add_field(
-        name="!deposit_bank <amount>",
-        value="Deposit money from wallet to bank.",
+        name="📈 Fixed Deposit Commands",
+        value="`!deposit_fd` or `!dfd <amount> [duration]` - Create FD (7-365 days)\n`!withdraw_fd` or `!wfd [fd_number]` - Withdraw specific FD\n`!fd_status` - Check all active FDs",
         inline=False
     )
+    
+    # Stock Commands
     embed.add_field(
-        name="!withdraw_bank <amount>",
-        value="Withdraw money from bank to wallet.",
+        name="📊 Stock Commands",
+        value="`!stock <symbol>` - Get current stock price\n`!invest` or `!inv <symbol> <amount>` - Invest in stocks\n`!sell <symbol> <shares>` - Sell stock shares\n`!portfolio` or `!pf` - View your portfolio\n`!track_stock <symbol>` - Track stock in channel",
         inline=False
     )
+    
+    # Social Commands
     embed.add_field(
-        name="!deposit_fd <amount> [duration]",
-        value="Deposit money into a Fixed Deposit. Optionally specify duration in days (default 7, max 365). Example: !deposit_fd 1000 30",
+        name="🏆 Social Commands",
+        value="`!leaderboard` - Server wealth leaderboard",
         inline=False
     )
+    
+    # Slash Commands
     embed.add_field(
-        name="!withdraw_fd",
-        value="Withdraw all matured FDs to your wallet.",
+        name="⚡ Slash Commands",
+        value="All commands also available as `/command` - Type `/` to see the full list with descriptions and options!",
         inline=False
     )
-    embed.add_field(
-        name="!track_stock <symbol>",
-        value="Track a stock in this channel and get price updates.",
-        inline=False
-    )
-    embed.add_field(
-        name="!stock <symbol>",
-        value="Get the current price of a stock symbol.",
-        inline=False
-    )
-    embed.add_field(
-        name="!invest <symbol> <amount>",
-        value="Invest money in a stock.",
-        inline=False
-    )
-    embed.add_field(
-        name="!sell <symbol> <shares>",
-        value="Sell shares of a stock you own.",
-        inline=False
-    )
-    embed.add_field(
-        name="!portfolio",
-        value="Show your stock portfolio and gains/losses.",
-        inline=False
-    )
-    embed.add_field(
-        name="!leaderboard",
-        value="Show the server leaderboard by net worth.",
-        inline=False
-    )
-    embed.add_field(
-        name="/salary, /balance, /deposit_bank, /withdraw_bank, /deposit_fd, /withdraw_fd, /track_stock, /stock, /invest, /sell, /portfolio, /leaderboard",
-        value="All major commands are also available as slash commands! Use /deposit_fd <amount> <duration> for FD.",
-        inline=False
-    )
+    
+    # Admin Commands (if user has admin role)
+    if any(role.name.lower() in ["moderator", "owner"] or str(role.id) in ["1387711928700506152", "1387709555756105801"] for role in ctx.author.roles):
+        embed.add_field(
+            name="🔧 Admin Commands",
+            value="`!give_money <user> <amount>` - Give money to user\n`!give_stock <user> <symbol> <shares>` - Give stocks to user",
+            inline=False
+        )
+    
+    embed.set_footer(text="💡 Tip: Maintain salary streaks by claiming within 24 hours!")
     await ctx.send(embed=embed)
 
 TRACKED_STOCKS_FILE = os.path.join('data', 'tracked_stocks.json')
