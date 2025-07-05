@@ -414,9 +414,9 @@ async def salary(ctx):
         if now - last_time <= timedelta(hours=24):
             data['streak'] += 1
         else:
-            data['streak'] = 0
+            data['streak'] = 1  # Reset to 1 (current claim)
     else:
-        data['streak'] = 0
+        data['streak'] = 1  # First time claiming
 
     base_salary = 1000
     bonus = data['streak'] * 50
@@ -469,13 +469,68 @@ class BalanceView(ui.View):
         if interaction.user.id != self.user_id:
             await interaction.response.send_message("This is not your balance panel!", ephemeral=True)
             return
+        # Show detailed FD status (same as !fds command)
+        embed = await create_fd_status_embed(interaction.user.id)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+# --- Helper for FD status embed (fixes missing function) ---
+async def create_fd_status_embed(user_id):
+    data = get_user_data(user_id)
+    fds = data.get("fds", [])
+    active_fds = [fd for fd in fds if not fd.get("isWithdrawn", False)]
+    embed = discord.Embed(
+        title="📈 Your Fixed Deposits",
+        description=f"You have **{len(active_fds)}** active Fixed Deposits",
+        color=discord.Color.blue() if active_fds else discord.Color.orange()
+    )
+    if not active_fds:
+        embed.add_field(
+            name="🚀 Get Started",
+            value="Use `!deposit_fd <amount> [duration]` or `!dfd <amount> [duration]` to create your first FD!",
+            inline=False
+        )
+        return embed
+    now = datetime.utcnow()
+    for i, fd in enumerate(active_fds):
+        amount = fd.get("amount", 0)
+        duration = fd.get("duration", 7)
+        rate = fd.get("interestRate", 0.05)
+        mature_str = fd.get("matureTime")
+        try:
+            mature_time = datetime.fromisoformat(mature_str)
+            days_left = max(0, (mature_time - now).days)
+            hours_left = max(0, int((mature_time - now).total_seconds() / 3600)) % 24
+            expected_payout = amount * ((1 + rate) ** duration)
+            if now >= mature_time:
+                status = "✅ Matured!"
+            else:
+                status = f"🕒 {days_left}d {hours_left}h left"
+            embed.add_field(
+                name=f"FD #{i+1}",
+                value=(
+                    f"💰 **Principal:** ${amount:,.2f}\n"
+                    f"📅 **Duration:** {duration} days\n"
+                    f"📈 **Rate:** {rate*100:.1f}%/day\n"
+                    f"🎯 **Expected Payout:** ${expected_payout:,.2f}\n"
+                    f"🕰️ **Status:** {status}"
+                ),
+                inline=True
+            )
+        except Exception:
+            embed.add_field(
+                name=f"FD #{i+1} (Legacy)",
+                value=f"⚠️ **Amount:** ${amount:,.2f}\n**Status:** Legacy FD - details unavailable",
+                inline=True
+            )
+    return embed
+    async def view_fds(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your balance panel!", ephemeral=True)
+            return
         
-        # Show detailed FD management panel
-        embed, view = create_fd_embed_and_view(interaction.user.id)
-        if view:
-            await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
-        else:
-            await interaction.response.send_message(embed=embed, ephemeral=True)
+        # Show detailed FD status (same as !fds command)
+        embed = await create_fd_status_embed(interaction.user.id)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @ui.button(label='🔄 Refresh', style=discord.ButtonStyle.gray, emoji='♻️', row=1)
     async def refresh_balance(self, interaction: discord.Interaction, button: ui.Button):
