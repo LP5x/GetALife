@@ -351,7 +351,7 @@ async def salary(ctx):
             remaining = timedelta(hours=12) - (now - last_time)
             await ctx.send(f"You already claimed your salary. Try again in {remaining}.")
             return
-        if now - last_time <= timedelta(hours=15):
+        if now - last_time <= timedelta(hours=24):
             data['streak'] += 1
         else:
             data['streak'] = 0
@@ -748,7 +748,24 @@ async def leaderboard(ctx):
         user_id = str(member.id)
         if user_id in data:
             user_data = data[user_id]
-            net = user_data['wallet'] + user_data['bank'] + user_data['fd'] + sum(user_data['stocks'].values())
+            # Calculate net worth properly
+            wallet = user_data.get('wallet', 0)
+            bank = user_data.get('bank', 0)
+            
+            # Calculate FD value (all active FDs)
+            fd_value = 0
+            fds = user_data.get('fds', [])
+            for fd in fds:
+                if not fd.get('isWithdrawn', False):
+                    fd_value += fd.get('amount', 0)
+            
+            # Calculate stock value (invested amount)
+            stock_value = 0
+            stocks = user_data.get('stocks', {})
+            for symbol, info in stocks.items():
+                stock_value += info.get('invested', 0)
+            
+            net = wallet + bank + fd_value + stock_value
             rankings.append((member.display_name, net))
 
     if not rankings:
@@ -861,7 +878,7 @@ async def salary_slash(interaction: discord.Interaction):
                 remaining = timedelta(hours=12) - (now - last_time)
                 await interaction.response.send_message(f"You already claimed your salary. Try again in {remaining}.", ephemeral=True)
                 return
-            if now - last_time <= timedelta(hours=15):
+            if now - last_time <= timedelta(hours=24):
                 data['streak'] += 1
             else:
                 data['streak'] = 0
@@ -1158,7 +1175,24 @@ async def leaderboard_slash(interaction: discord.Interaction):
         user_id = str(member.id)
         if user_id in data:
             user_data = data[user_id]
-            net = user_data['wallet'] + user_data['bank'] + user_data['fd'] + sum(user_data['stocks'].values())
+            # Calculate net worth properly
+            wallet = user_data.get('wallet', 0)
+            bank = user_data.get('bank', 0)
+            
+            # Calculate FD value (all active FDs)
+            fd_value = 0
+            fds = user_data.get('fds', [])
+            for fd in fds:
+                if not fd.get('isWithdrawn', False):
+                    fd_value += fd.get('amount', 0)
+            
+            # Calculate stock value (invested amount)
+            stock_value = 0
+            stocks = user_data.get('stocks', {})
+            for symbol, info in stocks.items():
+                stock_value += info.get('invested', 0)
+            
+            net = wallet + bank + fd_value + stock_value
             rankings.append((member.display_name, net))
     if not rankings:
         await interaction.response.send_message("No data available yet.", ephemeral=True)
