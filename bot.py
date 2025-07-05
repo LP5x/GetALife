@@ -1,3 +1,29 @@
+class ServerLeaderboardView(ui.View):
+    def __init__(self, guild):
+        super().__init__(timeout=120)
+        self.guild = guild
+
+    @ui.button(label='Show Global Leaderboard', style=discord.ButtonStyle.gray, emoji='🌐')
+    async def show_global_leaderboard(self, interaction: discord.Interaction, button: ui.Button):
+        # Only allow in the same guild
+        if interaction.guild and self.guild and interaction.guild.id == self.guild.id:
+            await interaction.response.defer(ephemeral=True)
+            await send_global_leaderboard(interaction=interaction)
+        else:
+            await interaction.response.send_message("This button only works in the server where the leaderboard was posted.", ephemeral=True)
+class LeaderboardView(ui.View):
+    def __init__(self, guild):
+        super().__init__(timeout=120)
+        self.guild = guild
+
+    @ui.button(label='Show Server Leaderboard', style=discord.ButtonStyle.blurple, emoji='🏛️')
+    async def show_server_leaderboard(self, interaction: discord.Interaction, button: ui.Button):
+        # Only allow in the same guild
+        if interaction.guild and self.guild and interaction.guild.id == self.guild.id:
+            await interaction.response.defer(ephemeral=True)
+            await send_server_filtered_leaderboard(guild=interaction.guild, send=interaction.followup.send)
+        else:
+            await interaction.response.send_message("This button only works in the server where the leaderboard was posted.", ephemeral=True)
 
 # --- ADMIN COMMANDS FOR Affan (Your friendly neighbourhood celestial) ---
 ADMIN_ID = "727786733500104715"
@@ -181,10 +207,20 @@ async def send_global_leaderboard(ctx=None, interaction=None):
     embed.set_footer(text="Get rich or try again 💸")
     embed.timestamp = datetime.utcnow()
 
+    # Attach the LeaderboardView with a button to open sldb
+    view = None
+    guild = None
+    if ctx and ctx.guild:
+        guild = ctx.guild
+    elif interaction and interaction.guild:
+        guild = interaction.guild
+    if guild:
+        view = LeaderboardView(guild)
+
     if interaction:
-        await interaction.followup.send(embed=embed)
+        await interaction.followup.send(embed=embed, view=view)
     else:
-        await ctx.send(embed=embed)
+        await ctx.send(embed=embed, view=view)
 
 @bot.command(name="serverleaderboard", aliases=["sldb"])
 async def server_leaderboard(ctx):
@@ -247,7 +283,9 @@ async def send_server_filtered_leaderboard(guild, send):
     embed.set_footer(text="Only includes users in this server")
     embed.timestamp = datetime.utcnow()
 
-    await send(embed=embed)
+    # Attach ServerLeaderboardView with a button to open ldb
+    view = ServerLeaderboardView(guild)
+    await send(embed=embed, view=view)
 
 @bot.tree.command(name="give_stock", description="[Admin] Give stock investment to any user")
 @app_commands.describe(user="User to give stock to", symbol="Stock symbol", amount="Amount to invest in the stock")
