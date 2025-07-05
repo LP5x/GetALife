@@ -433,21 +433,23 @@ class BalanceView(ui.View):
         super().__init__(timeout=300)  # 5 minute timeout
         self.user_id = user_id
 
-    @ui.button(label='💵 Quick Deposit', style=discord.ButtonStyle.green, emoji='🏦')
+    # First row - Banking actions
+    @ui.button(label='💵 Quick Deposit', style=discord.ButtonStyle.green, emoji='🏦', row=0)
     async def quick_deposit(self, interaction: discord.Interaction, button: ui.Button):
         if interaction.user.id != self.user_id:
             await interaction.response.send_message("This is not your balance panel!", ephemeral=True)
             return
         await interaction.response.send_modal(QuickDepositModal())
 
-    @ui.button(label='💸 Quick Withdraw', style=discord.ButtonStyle.red, emoji='💰')
+    @ui.button(label='💸 Quick Withdraw', style=discord.ButtonStyle.red, emoji='💰', row=0)
     async def quick_withdraw(self, interaction: discord.Interaction, button: ui.Button):
         if interaction.user.id != self.user_id:
             await interaction.response.send_message("This is not your balance panel!", ephemeral=True)
             return
         await interaction.response.send_modal(QuickWithdrawModal())
 
-    @ui.button(label='📊 Portfolio', style=discord.ButtonStyle.blurple, emoji='📈')
+    # Second row - Investment and FD actions
+    @ui.button(label='📊 Portfolio', style=discord.ButtonStyle.blurple, emoji='📈', row=1)
     async def view_portfolio(self, interaction: discord.Interaction, button: ui.Button):
         if interaction.user.id != self.user_id:
             await interaction.response.send_message("This is not your balance panel!", ephemeral=True)
@@ -462,7 +464,7 @@ class BalanceView(ui.View):
         embed, view = await create_portfolio_embed_and_view(interaction.user.id)
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
-    @ui.button(label='📈 View FDs', style=discord.ButtonStyle.secondary, emoji='💰')
+    @ui.button(label='📈 View FDs', style=discord.ButtonStyle.secondary, emoji='💰', row=1)
     async def view_fds(self, interaction: discord.Interaction, button: ui.Button):
         if interaction.user.id != self.user_id:
             await interaction.response.send_message("This is not your balance panel!", ephemeral=True)
@@ -472,7 +474,7 @@ class BalanceView(ui.View):
         embed, view = create_fd_embed_and_view(interaction.user.id)
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
-    @ui.button(label='🔄 Refresh', style=discord.ButtonStyle.gray, emoji='♻️')
+    @ui.button(label='🔄 Refresh', style=discord.ButtonStyle.gray, emoji='♻️', row=1)
     async def refresh_balance(self, interaction: discord.Interaction, button: ui.Button):
         if interaction.user.id != self.user_id:
             await interaction.response.send_message("This is not your balance panel!", ephemeral=True)
@@ -2145,5 +2147,3 @@ async def on_ready():
     asyncio.create_task(sync_and_start())
 
 bot.run(TOKEN)
-
-
