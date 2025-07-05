@@ -396,13 +396,15 @@ class BalanceView(ui.View):
         if interaction.user.id != self.user_id:
             await interaction.response.send_message("This is not your balance panel!", ephemeral=True)
             return
-        # Trigger portfolio command
+        
         data = get_user_data(interaction.user.id)
         if not data["stocks"]:
             await interaction.response.send_message("You don't own any stocks yet! Use `/invest` to get started.", ephemeral=True)
             return
-        await interaction.response.send_message("Loading your portfolio...", ephemeral=True)
-        # You can expand this to show detailed portfolio
+        
+        # Create and show portfolio embed
+        embed, view = await create_portfolio_embed_and_view(interaction.user.id)
+        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
     @ui.button(label='🔄 Refresh', style=discord.ButtonStyle.gray, emoji='♻️')
     async def refresh_balance(self, interaction: discord.Interaction, button: ui.Button):
@@ -1346,66 +1348,238 @@ async def leaderboard(ctx):
 
     await ctx.send(embed=embed)
     
-@bot.command(aliases=['pf'])
-async def portfolio(ctx):
-    user_id = str(ctx.author.id)
+# Portfolio UI Components
+class PortfolioView(ui.View):
+    def __init__(self, user_id, stock_data):
+        super().__init__(timeout=300)
+        self.user_id = user_id
+        self.stock_data = stock_data
+
+    @ui.button(label='🔄 Refresh Portfolio', style=discord.ButtonStyle.gray, emoji='♻️')
+    async def refresh_portfolio(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your portfolio!", ephemeral=True)
+            return
+        
+        embed, view = await create_portfolio_embed_and_view(interaction.user.id)
+        await interaction.response.edit_message(embed=embed, view=view)
+
+    @ui.button(label='💸 Quick Sell', style=discord.ButtonStyle.red, emoji='📊')
+    async def quick_sell_from_portfolio(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your portfolio!", ephemeral=True)
+            return
+        await interaction.response.send_modal(QuickSellModal())
+
+    @ui.button(label='💰 Quick Invest', style=discord.ButtonStyle.green, emoji='📈')
+    async def quick_invest_from_portfolio(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your portfolio!", ephemeral=True)
+            return
+        await interaction.response.send_modal(QuickInvestModal())
+
+    @ui.select(placeholder="Select a stock to view details...", min_values=1, max_values=1)
+    async def select_stock_details(self, interaction: discord.Interaction, select: ui.Select):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your portfolio!", ephemeral=True)
+            return
+        
+        selected_symbol = select.values[0]
+        stock_info = self.stock_data.get(selected_symbol)
+        
+        if not stock_info:
+            await interaction.response.send_message("Stock data not found!", ephemeral=True)
+            return
+        
+        # Fetch current price for detailed view
+        try:
+            url = f'https://finnhub.io/api/v1/quote?symbol={selected_symbol}&token={FINNHUB_API_KEY}'
+            async with aiohttp.ClientSession() as session:
+                async with session.get(url) as resp:
+                    if resp.status == 200:
+                        result = await resp.json()
+                        current_price = result.get('c')
+                        high_price = result.get('h')
+                        low_price = result.get('l')
+                        open_price = result.get('o')
+                        prev_close = result.get('pc')
+                        
+                        if current_price:
+                            shares = stock_info['shares']
+                            invested = stock_info['invested']
+                            current_value = shares * current_price
+                            gain_loss = current_value - invested
+                            gain_percent = (gain_loss / invested * 100) if invested else 0
+                            avg_cost = invested / shares if shares else 0
+                            
+                            change = current_price - prev_close if prev_close else 0
+                            change_percent = (change / prev_close * 100) if prev_close else 0
+                            change_emoji = "📈" if change >= 0 else "📉"
+                            gain_emoji = "📈" if gain_loss >= 0 else "📉"
+                            
+                            detail_msg = (
+                                f"📊 **{selected_symbol} - Detailed View**\n\n"
+                                f"💼 **Your Position:**\n"
+                                f"• Shares Owned: {shares:.4f}\n"
+                                f"• Total Invested: ${invested:,.2f}\n"
+                                f"• Average Cost: ${avg_cost:.2f} per share\n"
+                                f"• Current Value: ${current_value:,.2f}\n"
+                                f"{gain_emoji} **Your P&L:** ${gain_loss:+,.2f} ({gain_percent:+.2f}%)\n\n"
+                                f"📉 **Market Data:**\n"
+                                f"• Current Price: ${current_price:.2f}\n"
+                                f"{change_emoji} Daily Change: ${change:+.2f} ({change_percent:+.2f}%)\n"
+                                f"• Day High: ${high_price:.2f}\n"
+                                f"• Day Low: ${low_price:.2f}\n"
+                                f"• Open: ${open_price:.2f}\n"
+                                f"• Previous Close: ${prev_close:.2f}"
+                            )
+                            
+                            await interaction.response.send_message(detail_msg, ephemeral=True)
+                        else:
+                            await interaction.response.send_message(f"Unable to fetch current data for {selected_symbol}", ephemeral=True)
+                    else:
+                        await interaction.response.send_message("Error fetching market data", ephemeral=True)
+        except Exception as e:
+            await interaction.response.send_message("Error processing stock details", ephemeral=True)
+
+async def create_portfolio_embed_and_view(user_id):
     data = get_user_data(user_id)
-
-    if not data["stocks"]:
-        await ctx.send("You don't own any stocks.")
-        return
-
-    message = "**📊 Your Portfolio:**\n"
+    
+    if not data.get("stocks"):
+        embed = discord.Embed(
+            title="📊 Your Portfolio",
+            description="You don't own any stocks yet!",
+            color=discord.Color.orange()
+        )
+        embed.add_field(
+            name="🚀 Get Started",
+            value="Use `!invest` or `/invest` to start building your portfolio!",
+            inline=False
+        )
+        return embed, None
+    
+    embed = discord.Embed(
+        title="📊 Your Stock Portfolio",
+        description="Real-time portfolio performance",
+        color=discord.Color.blue()
+    )
+    
     total_current_value = 0
     total_invested = 0
-
+    stock_details = []
+    select_options = []
+    successful_stocks = {}
+    
     async with aiohttp.ClientSession() as session:
         for symbol, info in data["stocks"].items():
-            shares = info['shares']
-            invested = info['invested']
-
+            shares = info.get('shares', 0)
+            invested = info.get('invested', 0)
+            
             try:
                 url = f'https://finnhub.io/api/v1/quote?symbol={symbol.upper()}&token={FINNHUB_API_KEY}'
                 async with session.get(url) as resp:
-                    if resp.status != 200:
-                        await ctx.send(f"Error fetching data for {symbol}")
-                        continue
-                    result = await resp.json()
-                    price = result.get('c')
-                    if not price:
-                        await ctx.send(f"No data found for {symbol}")
-                        continue
-
-                current_value = shares * price
-                gain_loss = current_value - invested
-                gain_loss_percent = (gain_loss / invested) * 100 if invested else 0
-
-                total_current_value += current_value
-                total_invested += invested
-
-                message += (
-                    f"\n**{symbol.upper()}**:\n"
-                    f"• Shares: {shares:.4f}\n"
-                    f"• Invested: ${invested:.2f}\n"
-                    f"• Price: ${price:.2f}\n"
-                    f"• Value: ${current_value:.2f}\n"
-                    f"• Gain/Loss: ${gain_loss:+.2f} ({gain_loss_percent:+.2f}%)\n"
-                )
-
-            except Exception as e:
-                await ctx.send(f"Error processing {symbol}: {e}")
+                    if resp.status == 200:
+                        result = await resp.json()
+                        price = result.get('c')
+                        prev_close = result.get('pc')
+                        
+                        if price:
+                            current_value = shares * price
+                            gain_loss = current_value - invested
+                            gain_loss_percent = (gain_loss / invested) * 100 if invested else 0
+                            
+                            daily_change = price - prev_close if prev_close else 0
+                            daily_change_percent = (daily_change / prev_close * 100) if prev_close else 0
+                            
+                            total_current_value += current_value
+                            total_invested += invested
+                            
+                            gain_emoji = "📈" if gain_loss >= 0 else "📉"
+                            daily_emoji = "📈" if daily_change >= 0 else "📉"
+                            
+                            stock_details.append(
+                                f"**{symbol.upper()}** - ${price:.2f} {daily_emoji}\n"
+                                f"💼 {shares:.4f} shares\n"
+                                f"💰 Value: ${current_value:,.2f}\n"
+                                f"{gain_emoji} P&L: ${gain_loss:+,.2f} ({gain_loss_percent:+.2f}%)"
+                            )
+                            
+                            # Add to select menu
+                            if len(select_options) < 25:
+                                select_options.append(
+                                    discord.SelectOption(
+                                        label=f"{symbol.upper()} - ${price:.2f}",
+                                        description=f"{shares:.2f} shares | P&L: {gain_loss_percent:+.1f}%",
+                                        value=symbol,
+                                        emoji=gain_emoji
+                                    )
+                                )
+                            
+                            successful_stocks[symbol] = {
+                                'shares': shares,
+                                'invested': invested,
+                                'current_price': price,
+                                'current_value': current_value,
+                                'gain_loss': gain_loss,
+                                'gain_percent': gain_loss_percent
+                            }
+                            
+            except Exception:
+                # Skip stocks that couldn't be processed
                 continue
-
+    
+    if not stock_details:
+        embed.add_field(
+            name="⚠️ Portfolio Error",
+            value="Unable to fetch current market data. Please try again later.",
+            inline=False
+        )
+        return embed, None
+    
+    # Add stock details to embed (max 3 per field)
+    for i in range(0, len(stock_details), 3):
+        field_value = "\n\n".join(stock_details[i:i+3])
+        embed.add_field(
+            name=f"💼 Holdings {i//3 + 1}",
+            value=field_value,
+            inline=True
+        )
+    
+    # Portfolio summary
     overall_gain = total_current_value - total_invested
     overall_percent = (overall_gain / total_invested) * 100 if total_invested else 0
-
-    message += (
-        f"\n**📈 Total Invested**: ${total_invested:.2f}"
-        f"\n**💰 Current Value**: ${total_current_value:.2f}"
-        f"\n**📊 Overall Gain/Loss**: ${overall_gain:.2f} ({overall_percent:+.2f}%)"
+    summary_emoji = "📈" if overall_gain >= 0 else "📉"
+    
+    embed.add_field(
+        name="📋 Portfolio Summary",
+        value=(
+            f"💰 **Total Invested:** ${total_invested:,.2f}\n"
+            f"💵 **Current Value:** ${total_current_value:,.2f}\n"
+            f"{summary_emoji} **Overall P&L:** ${overall_gain:+,.2f} ({overall_percent:+.2f}%)\n"
+            f"📉 **Stocks Owned:** {len(successful_stocks)}"
+        ),
+        inline=False
     )
+    
+    embed.set_footer(text="Select a stock from the menu below for detailed analysis")
+    embed.timestamp = datetime.utcnow()
+    
+    # Create view with buttons and select menu
+    view = PortfolioView(user_id, successful_stocks)
+    if select_options:
+        view.select_stock_details.options = select_options
+    else:
+        view.remove_item(view.select_stock_details)
+    
+    return embed, view
 
-    await ctx.send(message)
+@bot.command(aliases=['pf'])
+async def portfolio(ctx):
+    embed, view = await create_portfolio_embed_and_view(ctx.author.id)
+    if view:
+        await ctx.send(embed=embed, view=view)
+    else:
+        await ctx.send(embed=embed)
 
     
 @tasks.loop(hours=24)
@@ -1743,53 +1917,11 @@ async def leaderboard_slash(interaction: discord.Interaction):
 
 @bot.tree.command(name="portfolio", description="Show your stock portfolio and gains/losses")
 async def portfolio_slash(interaction: discord.Interaction):
-    user_id = str(interaction.user.id)
-    data = get_user_data(user_id)
-    if not data["stocks"]:
-        await interaction.response.send_message("You don't own any stocks.", ephemeral=True)
-        return
-    message = "**📊 Your Portfolio:**\n"
-    total_current_value = 0
-    total_invested = 0
-    async with aiohttp.ClientSession() as session:
-        for symbol, info in data["stocks"].items():
-            shares = info['shares']
-            invested = info['invested']
-            try:
-                url = f'https://finnhub.io/api/v1/quote?symbol={symbol.upper()}&token={FINNHUB_API_KEY}'
-                async with session.get(url) as resp:
-                    if resp.status != 200:
-                        await interaction.response.send_message(f"Error fetching data for {symbol}", ephemeral=True)
-                        continue
-                    result = await resp.json()
-                    price = result.get('c')
-                    if not price:
-                        await interaction.response.send_message(f"No data found for {symbol}", ephemeral=True)
-                        continue
-                current_value = shares * price
-                gain_loss = current_value - invested
-                gain_loss_percent = (gain_loss / invested) * 100 if invested else 0
-                total_current_value += current_value
-                total_invested += invested
-                message += (
-                    f"\n**{symbol.upper()}**:\n"
-                    f"• Shares: {shares:.4f}\n"
-                    f"• Invested: ${invested:.2f}\n"
-                    f"• Price: ${price:.2f}\n"
-                    f"• Value: ${current_value:.2f}\n"
-                    f"• Gain/Loss: ${gain_loss:+.2f} ({gain_loss_percent:+.2f}%)\n"
-                )
-            except Exception as e:
-                await interaction.response.send_message(f"Error processing {symbol}: {e}", ephemeral=True)
-                continue
-    overall_gain = total_current_value - total_invested
-    overall_percent = (overall_gain / total_invested) * 100 if total_invested else 0
-    message += (
-        f"\n**📈 Total Invested**: ${total_invested:.2f}"
-        f"\n**💰 Current Value**: ${total_current_value:.2f}"
-        f"\n**📊 Overall Gain/Loss**: ${overall_gain:.2f} ({overall_percent:+.2f}%)"
-    )
-    await interaction.response.send_message(message, ephemeral=True)
+    embed, view = await create_portfolio_embed_and_view(interaction.user.id)
+    if view:
+        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+    else:
+        await interaction.response.send_message(embed=embed, ephemeral=True)
 
 # --- SLASH COMMANDS END ---
 
