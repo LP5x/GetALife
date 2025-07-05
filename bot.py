@@ -414,9 +414,9 @@ async def salary(ctx):
         if now - last_time <= timedelta(hours=24):
             data['streak'] += 1
         else:
-            data['streak'] = 0
+            data['streak'] = 1  # Reset to 1 (current claim)
     else:
-        data['streak'] = 0
+        data['streak'] = 1  # First time claiming
 
     base_salary = 1000
     bonus = data['streak'] * 50
@@ -470,12 +470,9 @@ class BalanceView(ui.View):
             await interaction.response.send_message("This is not your balance panel!", ephemeral=True)
             return
         
-        # Show detailed FD management panel
-        embed, view = create_fd_embed_and_view(interaction.user.id)
-        if view:
-            await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
-        else:
-            await interaction.response.send_message(embed=embed, ephemeral=True)
+        # Show detailed FD status (same as !fds command)
+        embed = await create_fd_status_embed(interaction.user.id)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @ui.button(label='🔄 Refresh', style=discord.ButtonStyle.gray, emoji='♻️', row=1)
     async def refresh_balance(self, interaction: discord.Interaction, button: ui.Button):
