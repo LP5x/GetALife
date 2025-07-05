@@ -523,23 +523,52 @@ async def create_fd_status_embed(user_id):
                 inline=True
             )
     return embed
-    async def view_fds(self, interaction: discord.Interaction, button: ui.Button):
-        if interaction.user.id != self.user_id:
-            await interaction.response.send_message("This is not your balance panel!", ephemeral=True)
-            return
-        
-        # Show detailed FD status (same as !fds command)
-        embed = await create_fd_status_embed(interaction.user.id)
-        await interaction.response.send_message(embed=embed, ephemeral=True)
 
-    @ui.button(label='🔄 Refresh', style=discord.ButtonStyle.gray, emoji='♻️', row=1)
+    @ui.button(label='🔄 Refresh Balance', style=discord.ButtonStyle.gray, emoji='♻️', row=1)
     async def refresh_balance(self, interaction: discord.Interaction, button: ui.Button):
         if interaction.user.id != self.user_id:
             await interaction.response.send_message("This is not your balance panel!", ephemeral=True)
             return
-        
         embed, view = create_balance_embed_and_view(interaction.user.id)
         await interaction.response.edit_message(embed=embed, view=view)
+
+class StockInvestmentView(ui.View):
+    def __init__(self, user_id):
+        super().__init__(timeout=300)
+        self.user_id = user_id
+
+    @ui.button(label='🔄 Refresh Investments', style=discord.ButtonStyle.gray, emoji='♻️', row=0)
+    async def refresh_investments(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your investment panel!", ephemeral=True)
+            return
+        embed, view = await create_portfolio_embed_and_view(interaction.user.id)
+        await interaction.response.edit_message(embed=embed, view=view)
+
+    @ui.button(label='💰 Quick Invest', style=discord.ButtonStyle.green, emoji='📈', row=0)
+    async def quick_invest(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your investment panel!", ephemeral=True)
+            return
+        await interaction.response.send_modal(QuickInvestModal())
+
+    @ui.button(label='💸 Quick Sell', style=discord.ButtonStyle.red, emoji='📊', row=0)
+    async def quick_sell(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your investment panel!", ephemeral=True)
+            return
+        data = get_user_data(interaction.user.id)
+        if not data.get('stocks'):
+            await interaction.response.send_message("You don't own any stocks to sell!", ephemeral=True)
+            return
+        await interaction.response.send_modal(QuickSellModal())
+
+    @ui.button(label='🔍 Stock Lookup', style=discord.ButtonStyle.blurple, emoji='📉', row=0)
+    async def stock_lookup(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your investment panel!", ephemeral=True)
+            return
+        await interaction.response.send_modal(StockLookupModal())
 
 class QuickDepositModal(ui.Modal, title='Quick Bank Deposit'):
     amount = ui.TextInput(label='Amount to Deposit', placeholder='Enter amount (e.g., 1000, 5k, 2.5m)', max_length=20)
