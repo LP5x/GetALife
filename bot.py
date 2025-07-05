@@ -347,70 +347,228 @@ async def give_stock(ctx, user: discord.Member, symbol: str, amount: float):
                     await ctx.send("Invalid stock symbol.")
             else:
                 await ctx.send("Error fetching stock data.")
-# Custom help command
+# Help Command Pagination View
+class HelpView(ui.View):
+    def __init__(self, user_id, is_admin=False):
+        super().__init__(timeout=300)
+        self.user_id = user_id
+        self.is_admin = is_admin
+        self.current_page = 0
+        self.max_pages = 5 if is_admin else 4
+    
+    def get_embed(self, page: int):
+        embeds = [
+            # Page 0: Basic Commands
+            discord.Embed(
+                title="💰 GetAlife Bot Help - Basic Commands",
+                description="Essential commands to get started with the bot",
+                color=discord.Color.blue()
+            ).add_field(
+                name="💵 Basic Commands",
+                value=(
+                    "`!salary` or `!sal` - Claim your salary (12h cooldown, streak bonus)\n"
+                    "`!balance` or `!bal` - Show your complete financial status\n"
+                    "`!help` - Show this help menu"
+                ),
+                inline=False
+            ).add_field(
+                name="💡 Tips",
+                value=(
+                    "• Maintain salary streaks by claiming within 24 hours\n"
+                    "• Use interactive buttons for quick actions\n"
+                    "• All commands support k/m/b/t suffixes (e.g., 5k = 5,000)"
+                ),
+                inline=False
+            ),
+            
+            # Page 1: Banking Commands
+            discord.Embed(
+                title="💰 GetAlife Bot Help - Banking Commands",
+                description="Manage your money with banking features",
+                color=discord.Color.green()
+            ).add_field(
+                name="🏦 Banking Commands",
+                value=(
+                    "`!deposit_bank` or `!dbk <amount>` - Deposit money to bank\n"
+                    "`!withdraw_bank` or `!wbk <amount>` - Withdraw money from bank\n"
+                    "💡 Use k/m/b/t suffixes: `!dbk 5k` = $5,000"
+                ),
+                inline=False
+            ).add_field(
+                name="📈 Fixed Deposit Commands",
+                value=(
+                    "`!deposit_fd` or `!dfd <amount> [duration]` - Create FD (7-365 days)\n"
+                    "`!withdraw_fd` or `!wfd [fd_number]` - Withdraw specific FD\n"
+                    "`!fd_status` or `!fds` - Check detailed FD status\n"
+                    "💡 Use k/m/b/t suffixes: `!dfd 10k 30` = $10,000 for 30 days"
+                ),
+                inline=False
+            ).add_field(
+                name="📊 Interest Rates",
+                value=(
+                    "• **< 30 days:** 5% per day\n"
+                    "• **30-59 days:** 7% per day\n"
+                    "• **60+ days:** 10% per day\n"
+                    "• **Bank:** 1% per day"
+                ),
+                inline=False
+            ),
+            
+            # Page 2: Stock Commands
+            discord.Embed(
+                title="💰 GetAlife Bot Help - Stock Trading",
+                description="Real-time stock trading with live market data",
+                color=discord.Color.gold()
+            ).add_field(
+                name="📊 Stock Commands",
+                value=(
+                    "`!stock <symbol>` - Get current stock price\n"
+                    "`!invest` or `!inv <symbol> <amount>` - Invest in stocks\n"
+                    "`!sell <symbol> <shares>` - Sell stock shares\n"
+                    "`!portfolio` or `!pf` - View your portfolio\n"
+                    "`!track_stock <symbol>` - Track stock in channel\n"
+                    "💡 Use k/m/b/t suffixes: `!inv AAPL 2.5k` = $2,500"
+                ),
+                inline=False
+            ).add_field(
+                name="📈 Popular Stocks",
+                value=(
+                    "**Tech:** AAPL, GOOGL, MSFT, TSLA, NVDA\n"
+                    "**Finance:** JPM, BAC, WFC, GS\n"
+                    "**Other:** SPY, QQQ, AMZN, META"
+                ),
+                inline=False
+            ).add_field(
+                name="⚡ Interactive Features",
+                value=(
+                    "• Use buttons for quick buy/sell actions\n"
+                    "• Real-time price updates and tracking\n"
+                    "• Detailed portfolio analysis"
+                ),
+                inline=False
+            ),
+            
+            # Page 3: Social Commands
+            discord.Embed(
+                title="💰 GetAlife Bot Help - Social & Slash Commands",
+                description="Compete with others and use modern slash commands",
+                color=discord.Color.purple()
+            ).add_field(
+                name="🏆 Social Commands",
+                value=(
+                    "`!leaderboard` or `!ldb` - Show the global net worth leaderboard\n"
+                    "`!serverleaderboard` or `!sldb` - Show the server net worth leaderboard\n"
+                    "💡 Use buttons to switch between global and server views"
+                ),
+                inline=False
+            ).add_field(
+                name="⚡ Slash Commands",
+                value=(
+                    "All commands also available as `/command`\n"
+                    "Type `/` to see the full list with descriptions and options!\n"
+                    "**Benefits:** Auto-completion, better UI, ephemeral responses"
+                ),
+                inline=False
+            ).add_field(
+                name="🔄 Interactive Features",
+                value=(
+                    "• Navigation buttons on leaderboards\n"
+                    "• Refresh buttons on all data displays\n"
+                    "• Quick action modals for investments\n"
+                    "• Real-time data updates"
+                ),
+                inline=False
+            )
+        ]
+        
+        # Page 4: Admin Commands (only if admin)
+        if self.is_admin:
+            embeds.append(
+                discord.Embed(
+                    title="💰 GetAlife Bot Help - Admin Commands",
+                    description="Administrative commands for bot management",
+                    color=discord.Color.red()
+                ).add_field(
+                    name="🔧 Admin Commands",
+                    value=(
+                        "`!give_money <user> <amount>` - Give money to user (wallet)\n"
+                        "`!give_stock <user> <symbol> <amount>` - Give stock investment to user\n"
+                        "`/give_money` - Slash version of give money\n"
+                        "`/give_stock` - Slash version of give stock"
+                    ),
+                    inline=False
+                ).add_field(
+                    name="⚠️ Admin Notes",
+                    value=(
+                        "• Admin commands are restricted to authorized users only\n"
+                        "• Use with caution as they directly modify user data\n"
+                        "• Both prefix and slash versions available"
+                    ),
+                    inline=False
+                )
+            )
+        
+        embed = embeds[page]
+        embed.set_footer(text=f"Page {page + 1}/{len(embeds)} • Use arrows to navigate")
+        embed.timestamp = datetime.utcnow()
+        return embed
+    
+    @ui.button(emoji='⬅️', style=discord.ButtonStyle.secondary, row=0)
+    async def previous_page(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your help menu!", ephemeral=True)
+            return
+        
+        if self.current_page > 0:
+            self.current_page -= 1
+            embed = self.get_embed(self.current_page)
+            await interaction.response.edit_message(embed=embed, view=self)
+        else:
+            await interaction.response.send_message("You're already on the first page!", ephemeral=True)
+    
+    @ui.button(emoji='🏠', style=discord.ButtonStyle.primary, row=0)
+    async def home_page(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your help menu!", ephemeral=True)
+            return
+        
+        self.current_page = 0
+        embed = self.get_embed(self.current_page)
+        await interaction.response.edit_message(embed=embed, view=self)
+    
+    @ui.button(emoji='➡️', style=discord.ButtonStyle.secondary, row=0)
+    async def next_page(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your help menu!", ephemeral=True)
+            return
+        
+        if self.current_page < self.max_pages - 1:
+            self.current_page += 1
+            embed = self.get_embed(self.current_page)
+            await interaction.response.edit_message(embed=embed, view=self)
+        else:
+            await interaction.response.send_message("You're already on the last page!", ephemeral=True)
+    
+    @ui.button(label='Close', emoji='❌', style=discord.ButtonStyle.danger, row=1)
+    async def close_help(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your help menu!", ephemeral=True)
+            return
+        
+        embed = discord.Embed(
+            title="Help Menu Closed",
+            description="Thank you for using GetAlife Bot! Use `!help` anytime to reopen this menu.",
+            color=discord.Color.gray()
+        )
+        await interaction.response.edit_message(embed=embed, view=None)
+
+# Custom help command with pagination
 @bot.command(name="help")
 async def help_command(ctx):
-    embed = discord.Embed(title="💰 GetAlife Bot Help", description="Financial simulation bot with salary, banking, investments & more!", color=discord.Color.blue())
-    
-    # Basic Commands
-    embed.add_field(
-        name="💵 Basic Commands",
-        value="`!salary` or `!sal` - Claim your salary (12h cooldown, streak bonus)\n`!balance` or `!bal` - Show your complete financial status",
-        inline=False
-    )
-    
-    # Banking Commands
-    embed.add_field(
-        name="🏦 Banking Commands",
-        value="`!deposit_bank` or `!dbk <amount>` - Deposit money to bank\n`!withdraw_bank` or `!wbk <amount>` - Withdraw money from bank\n💡 Use k/m/b/t suffixes: `!dbk 5k` = $5,000",
-        inline=False
-    )
-    
-    # Fixed Deposit Commands
-    embed.add_field(
-        name="📈 Fixed Deposit Commands",
-        value="`!deposit_fd` or `!dfd <amount> [duration]` - Create FD (7-365 days)\n`!withdraw_fd` or `!wfd [fd_number]` - Withdraw specific FD\n`!fd_status` or `!fds` - Check detailed FD status\n💡 Use k/m/b/t suffixes: `!dfd 10k 30` = $10,000 for 30 days",
-        inline=False
-    )
-    
-    # Stock Commands
-    embed.add_field(
-        name="📊 Stock Commands",
-        value="`!stock <symbol>` - Get current stock price\n`!invest` or `!inv <symbol> <amount>` - Invest in stocks\n`!sell <symbol> <shares>` - Sell stock shares\n`!portfolio` or `!pf` - View your portfolio\n`!track_stock <symbol>` - Track stock in channel\n💡 Use k/m/b/t suffixes: `!inv AAPL 2.5k` = $2,500",
-        inline=False
-    )
-    
-    # Social Commands
-    embed.add_field(
-        name="🏆 Social Commands",
-        value="`!leaderboard` or `!ldb` - Show the global net worth leaderboard",
-        inline=False
-    )
-    embed.add_field(
-        name="🏆 Social Commands",
-        value="`!serverleaderboard` or `!sldb` - Show the server net worth leaderboard",
-        inline=False
-    )
-
-    
-    
-    # Slash Commands
-    embed.add_field(
-        name="⚡ Slash Commands",
-        value="All commands also available as `/command` - Type `/` to see the full list with descriptions and options!",
-        inline=False
-    )
-    
-    # Admin Commands (if user is in admin list)
-    if str(ctx.author.id) in ADMIN_IDS:
-        embed.add_field(
-            name="🔧 Admin Commands",
-            value="`!give_money <user> <amount>` - Give money to user\n`!give_stock <user> <symbol> <amount>` - Give stock investment to user",
-            inline=False
-        )
-    
-    embed.set_footer(text="💡 Tip: Maintain salary streaks by claiming within 24 hours!")
-    await ctx.send(embed=embed)
+    is_admin = str(ctx.author.id) in ADMIN_IDS
+    view = HelpView(ctx.author.id, is_admin)
+    embed = view.get_embed(0)
+    await ctx.send(embed=embed, view=view)
 
 TRACKED_STOCKS_FILE = os.path.join('data', 'tracked_stocks.json')
 def load_tracked_stocks():
