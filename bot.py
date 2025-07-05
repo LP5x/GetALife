@@ -472,7 +472,10 @@ class BalanceView(ui.View):
         
         # Show detailed FD management panel
         embed, view = create_fd_embed_and_view(interaction.user.id)
-        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+        if view:
+            await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+        else:
+            await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @ui.button(label='🔄 Refresh', style=discord.ButtonStyle.gray, emoji='♻️', row=1)
     async def refresh_balance(self, interaction: discord.Interaction, button: ui.Button):
