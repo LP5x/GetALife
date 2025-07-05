@@ -1628,7 +1628,7 @@ async def sell(ctx, symbol: str, shares: float):
             )
 
 @bot.command(aliases=['ldb'])
-async def leaderboard(ctx=None, interaction=None):
+async def send_global_leaderboard(ctx=None, interaction=None):
     """
     Show the global leaderboard of top users by net worth.
     Can be called from both classic commands (ctx) and slash commands (interaction).
