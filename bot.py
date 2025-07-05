@@ -944,7 +944,7 @@ class FDManagementView(ui.View):
         await interaction.response.send_modal(CreateFDModal())
 
     @ui.button(label='🔄 Refresh FDs', style=discord.ButtonStyle.gray, emoji='♻️', row=2)
-    async def refresh_fds(self, interaction: discord.Interaction, button: ui.Button):
+    async def refresh_fds(self, interaction: discord.Interaction, _: ui.Button):
         if interaction.user.id != self.user_id:
             await interaction.response.send_message("This is not your FD panel!", ephemeral=True)
             return
