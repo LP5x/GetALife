@@ -5,7 +5,7 @@ ADMIN_IDS = ["727786733500104715", "767963902649958400"]
 
 import discord
 from discord.ext import commands, tasks
-from discord import app_commands
+from discord import app_commands, ui
 from datetime import datetime, timedelta
 import json
 import math
@@ -371,66 +371,174 @@ async def salary(ctx):
     await ctx.send(f"You received ${total} (${base_salary} + ${bonus} streak bonus). Streak: {data['streak']} streak(s).")
 
 
-@bot.command(aliases=['bal'])
-async def balance(ctx):
-    user_id = ctx.author.id
-    data = get_user_data(user_id)
+# Discord v2 UI Components
+class BalanceView(ui.View):
+    def __init__(self, user_id):
+        super().__init__(timeout=300)  # 5 minute timeout
+        self.user_id = user_id
 
+    @ui.button(label='💵 Quick Deposit', style=discord.ButtonStyle.green, emoji='🏦')
+    async def quick_deposit(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your balance panel!", ephemeral=True)
+            return
+        await interaction.response.send_modal(QuickDepositModal())
+
+    @ui.button(label='💸 Quick Withdraw', style=discord.ButtonStyle.red, emoji='💰')
+    async def quick_withdraw(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your balance panel!", ephemeral=True)
+            return
+        await interaction.response.send_modal(QuickWithdrawModal())
+
+    @ui.button(label='📊 Portfolio', style=discord.ButtonStyle.blurple, emoji='📈')
+    async def view_portfolio(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your balance panel!", ephemeral=True)
+            return
+        # Trigger portfolio command
+        data = get_user_data(interaction.user.id)
+        if not data["stocks"]:
+            await interaction.response.send_message("You don't own any stocks yet! Use `/invest` to get started.", ephemeral=True)
+            return
+        await interaction.response.send_message("Loading your portfolio...", ephemeral=True)
+        # You can expand this to show detailed portfolio
+
+    @ui.button(label='🔄 Refresh', style=discord.ButtonStyle.gray, emoji='♻️')
+    async def refresh_balance(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your balance panel!", ephemeral=True)
+            return
+        
+        embed, view = create_balance_embed_and_view(interaction.user.id)
+        await interaction.response.edit_message(embed=embed, view=view)
+
+class QuickDepositModal(ui.Modal, title='Quick Bank Deposit'):
+    amount = ui.TextInput(label='Amount to Deposit', placeholder='Enter amount (e.g., 1000)', max_length=20)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        try:
+            deposit_amount = float(self.amount.value)
+            if deposit_amount <= 0:
+                await interaction.response.send_message("Amount must be positive!", ephemeral=True)
+                return
+            
+            data = get_user_data(interaction.user.id)
+            if data['wallet'] < deposit_amount:
+                await interaction.response.send_message(f"Insufficient wallet balance! You have ${data['wallet']:.2f}", ephemeral=True)
+                return
+            
+            data['wallet'] -= deposit_amount
+            data['bank'] += deposit_amount
+            update_user_data(interaction.user.id, data)
+            
+            await interaction.response.send_message(
+                f"✅ Successfully deposited ${deposit_amount:.2f} to your bank!\n"
+                f"💵 Wallet: ${data['wallet']:.2f} | 🏦 Bank: ${data['bank']:.2f}", 
+                ephemeral=True
+            )
+        except ValueError:
+            await interaction.response.send_message("Please enter a valid number!", ephemeral=True)
+
+class QuickWithdrawModal(ui.Modal, title='Quick Bank Withdrawal'):
+    amount = ui.TextInput(label='Amount to Withdraw', placeholder='Enter amount (e.g., 500)', max_length=20)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        try:
+            withdraw_amount = float(self.amount.value)
+            if withdraw_amount <= 0:
+                await interaction.response.send_message("Amount must be positive!", ephemeral=True)
+                return
+            
+            data = get_user_data(interaction.user.id)
+            if data['bank'] < withdraw_amount:
+                await interaction.response.send_message(f"Insufficient bank balance! You have ${data['bank']:.2f}", ephemeral=True)
+                return
+            
+            data['bank'] -= withdraw_amount
+            data['wallet'] += withdraw_amount
+            update_user_data(interaction.user.id, data)
+            
+            await interaction.response.send_message(
+                f"✅ Successfully withdrew ${withdraw_amount:.2f} from your bank!\n"
+                f"💵 Wallet: ${data['wallet']:.2f} | 🏦 Bank: ${data['bank']:.2f}", 
+                ephemeral=True
+            )
+        except ValueError:
+            await interaction.response.send_message("Please enter a valid number!", ephemeral=True)
+
+def create_balance_embed_and_view(user_id):
+    data = get_user_data(user_id)
     wallet = data.get("wallet", 0.0)
     bank = data.get("bank", 0.0)
     fds = data.get("fds", [])
 
-    # FD summary (robust to legacy/migrated FDs)
-    if fds:
-        fd_lines = []
-        now = datetime.utcnow()
-        for i, fd in enumerate(fds):
-            if fd.get("isWithdrawn", False):
-                continue
-            # Defensive: handle legacy FDs
-            amount = fd.get("amount", fd.get("fd", 0.0))
-            duration = fd.get("duration", 7)
-            rate = fd.get("interestRate", fd.get("rate", 0.05))
-            start_str = fd.get("startTime") or fd.get("start") or fd.get("fd_timestamp")
+    # Calculate total FD value
+    total_fd_value = 0
+    active_fds = 0
+    matured_fds = 0
+    now = datetime.utcnow()
+    
+    for fd in fds:
+        if not fd.get("isWithdrawn", False):
+            active_fds += 1
+            amount = fd.get("amount", 0)
+            total_fd_value += amount
+            
             mature_str = fd.get("matureTime")
-            try:
-                start = datetime.fromisoformat(start_str) if start_str else None
-            except Exception:
-                start = None
-            try:
-                mature_time = datetime.fromisoformat(mature_str) if mature_str else (start + timedelta(days=duration) if start else None)
-            except Exception:
-                mature_time = None
-            if mature_time and now and start:
-                days_left = max(0, (mature_time - now).days)
-                payout = amount * ((1 + rate) ** duration)
-                status = "Matured" if now >= mature_time else f"{days_left}d left"
-                fd_lines.append(f"FD#{i+1}: ${amount:.2f} → ${payout:.2f} ({duration}d @ {rate*100:.2f}%/d) [{status}]")
-            else:
-                # Legacy/unknown FD
-                fd_lines.append(f"FD#{i+1}: ${amount:.2f} (legacy FD, details unavailable)")
-        fd_info = "\n".join(fd_lines) if fd_lines else "None"
-    else:
-        fd_info = "None"
+            if mature_str:
+                try:
+                    mature_time = datetime.fromisoformat(mature_str)
+                    if now >= mature_time:
+                        matured_fds += 1
+                except:
+                    pass
 
-    # Format stock holdings correctly
+    # Calculate total stock investment
+    total_stock_investment = 0
+    stock_count = 0
     if data.get('stocks'):
-        stocks_info = "\n".join([
-            f"{symbol.upper()}: {info.get('shares', 0):.4f} shares, Invested: ${info.get('invested', 0):.2f}"
-            for symbol, info in data['stocks'].items()
-        ])
-    else:
-        stocks_info = "None"
+        for symbol, info in data['stocks'].items():
+            total_stock_investment += info.get('invested', 0)
+            stock_count += 1
 
-    message = (
-        f"**Your Balance:**\n"
-        f"💵 Wallet: ${wallet:.2f}\n"
-        f"🏦 Bank: ${bank:.2f}\n"
-        f"📈 Fixed Deposits:\n{fd_info}\n"
-        f"📊 Stocks:\n{stocks_info}"
+    # Calculate net worth
+    net_worth = wallet + bank + total_fd_value + total_stock_investment
+
+    embed = discord.Embed(
+        title="💰 Your Financial Dashboard",
+        description=f"**Net Worth: ${net_worth:,.2f}**",
+        color=discord.Color.green() if net_worth > 1000 else discord.Color.gold()
     )
+    
+    embed.add_field(
+        name="💵 Liquid Assets",
+        value=f"**Wallet:** ${wallet:,.2f}\n**Bank:** ${bank:,.2f}",
+        inline=True
+    )
+    
+    embed.add_field(
+        name="📈 Fixed Deposits",
+        value=f"**Active FDs:** {active_fds}\n**Total Value:** ${total_fd_value:,.2f}\n**Matured:** {matured_fds}",
+        inline=True
+    )
+    
+    embed.add_field(
+        name="📊 Stock Portfolio",
+        value=f"**Holdings:** {stock_count} stocks\n**Invested:** ${total_stock_investment:,.2f}",
+        inline=True
+    )
+    
+    embed.set_footer(text="Use the buttons below for quick actions • Data updates in real-time")
+    embed.timestamp = datetime.utcnow()
+    
+    view = BalanceView(user_id)
+    return embed, view
 
-    await ctx.send(message)
+@bot.command(aliases=['bal'])
+async def balance(ctx):
+    embed, view = create_balance_embed_and_view(ctx.author.id)
+    await ctx.send(embed=embed, view=view)
 
 
 @bot.command(aliases=['dbk'])
@@ -590,33 +698,237 @@ def withdraw_fd(user_data, penalty_rate=0.20):
 
 
 # Withdraw a specific FD by number (classic command)
+# FD Management UI Components
+class FDManagementView(ui.View):
+    def __init__(self, user_id):
+        super().__init__(timeout=300)
+        self.user_id = user_id
+
+    @ui.button(label='💰 Create New FD', style=discord.ButtonStyle.green, emoji='🏦')
+    async def create_fd(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your FD panel!", ephemeral=True)
+            return
+        await interaction.response.send_modal(CreateFDModal())
+
+    @ui.button(label='🔄 Refresh FDs', style=discord.ButtonStyle.gray)
+    async def refresh_fds(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your FD panel!", ephemeral=True)
+            return
+        embed, view = create_fd_embed_and_view(interaction.user.id)
+        await interaction.response.edit_message(embed=embed, view=view)
+
+    @ui.select(placeholder="Select an FD to withdraw...", min_values=1, max_values=1)
+    async def select_fd_to_withdraw(self, interaction: discord.Interaction, select: ui.Select):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your FD panel!", ephemeral=True)
+            return
+        
+        fd_index = int(select.values[0])
+        data = get_user_data(interaction.user.id)
+        success, error_msg, fd_result = withdraw_single_fd(data, fd_index)
+        
+        if not success:
+            await interaction.response.send_message(error_msg, ephemeral=True)
+            return
+            
+        update_user_data(interaction.user.id, data)
+        fd = fd_result["fd"]
+        
+        if fd_result["penalty_applied"]:
+            msg = (
+                f"⚠️ **Early Withdrawal Completed**\n"
+                f"FD#{fd_index+1}: ${fd['amount']:.2f} → ${fd_result['payout']:.2f}\n"
+                f"Penalty Applied: -${fd_result['penalty_amount']:.2f} (20%)\n"
+                f"💵 Amount added to wallet: ${fd_result['payout']:.2f}"
+            )
+        else:
+            msg = (
+                f"✅ **FD Withdrawal Completed**\n"
+                f"FD#{fd_index+1}: ${fd['amount']:.2f} → ${fd_result['payout']:.2f}\n"
+                f"Duration: {fd['duration']}d @ {fd['interestRate']*100:.2f}%/day\n"
+                f"💵 Amount added to wallet: ${fd_result['payout']:.2f}"
+            )
+        
+        await interaction.response.send_message(msg, ephemeral=True)
+        
+        # Refresh the FD view
+        embed, view = create_fd_embed_and_view(interaction.user.id)
+        await interaction.edit_original_response(embed=embed, view=view)
+
+class CreateFDModal(ui.Modal, title='Create Fixed Deposit'):
+    amount = ui.TextInput(label='Amount to Deposit', placeholder='Enter amount (e.g., 1000)', max_length=20)
+    duration = ui.TextInput(label='Duration (days)', placeholder='Enter days (7-365, default: 7)', max_length=3, required=False)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        try:
+            fd_amount = float(self.amount.value)
+            fd_duration = int(self.duration.value) if self.duration.value else 7
+            
+            if fd_amount <= 0:
+                await interaction.response.send_message("Amount must be positive!", ephemeral=True)
+                return
+            if fd_duration < 1 or fd_duration > 365:
+                await interaction.response.send_message("Duration must be between 1 and 365 days!", ephemeral=True)
+                return
+            
+            data = get_user_data(interaction.user.id)
+            if data['wallet'] < fd_amount:
+                await interaction.response.send_message(f"Insufficient wallet balance! You have ${data['wallet']:.2f}", ephemeral=True)
+                return
+            
+            # Interest rate by duration
+            if fd_duration < 30:
+                rate = 0.05
+            elif fd_duration < 60:
+                rate = 0.07
+            else:
+                rate = 0.10
+            
+            now = datetime.utcnow()
+            mature_time = now + timedelta(days=fd_duration)
+            fd_obj = {
+                "amount": fd_amount,
+                "interestRate": rate,
+                "duration": fd_duration,
+                "startTime": now.isoformat(),
+                "matureTime": mature_time.isoformat(),
+                "isWithdrawn": False
+            }
+            
+            data['wallet'] -= fd_amount
+            data.setdefault("fds", []).append(fd_obj)
+            update_user_data(interaction.user.id, data)
+            
+            payout = fd_amount * ((1 + rate) ** fd_duration)
+            await interaction.response.send_message(
+                f"✅ **FD Created Successfully!**\n"
+                f"💰 Amount: ${fd_amount:,.2f}\n"
+                f"📅 Duration: {fd_duration} days\n"
+                f"📈 Rate: {rate*100:.1f}% per day\n"
+                f"🎯 Expected Payout: ${payout:,.2f}\n"
+                f"🗓️ Matures: {mature_time.strftime('%Y-%m-%d %H:%M UTC')}", 
+                ephemeral=True
+            )
+        except ValueError:
+            await interaction.response.send_message("Please enter valid numbers!", ephemeral=True)
+
+def create_fd_embed_and_view(user_id):
+    data = get_user_data(user_id)
+    fds = data.get("fds", [])
+    active_fds = [fd for fd in fds if not fd.get("isWithdrawn", False)]
+    
+    embed = discord.Embed(
+        title="📈 Fixed Deposit Management",
+        description=f"You have **{len(active_fds)}** active Fixed Deposits",
+        color=discord.Color.blue()
+    )
+    
+    if not active_fds:
+        embed.add_field(
+            name="🚨 No Active FDs",
+            value="You don't have any active Fixed Deposits.\nUse the button below to create your first FD!",
+            inline=False
+        )
+        view = FDManagementView(user_id)
+        return embed, view
+    
+    now = datetime.utcnow()
+    total_invested = 0
+    total_matured_value = 0
+    matured_count = 0
+    
+    fd_details = []
+    select_options = []
+    
+    for i, fd in enumerate(active_fds):
+        amount = fd.get("amount", 0)
+        duration = fd.get("duration", 7)
+        rate = fd.get("interestRate", 0.05)
+        mature_str = fd.get("matureTime")
+        
+        total_invested += amount
+        
+        try:
+            mature_time = datetime.fromisoformat(mature_str)
+            days_left = max(0, (mature_time - now).days)
+            hours_left = max(0, int((mature_time - now).total_seconds() / 3600)) % 24
+            
+            if now >= mature_time:
+                status = "✅ **MATURED**"
+                matured_count += 1
+                payout = amount * ((1 + rate) ** duration)
+                total_matured_value += payout
+            else:
+                status = f"🕒 {days_left}d {hours_left}h left"
+                payout = amount * ((1 + rate) ** duration)
+            
+            fd_details.append(
+                f"**FD #{i+1}** - ${amount:,.2f}\n"
+                f"📅 {duration}d @ {rate*100:.1f}%/d\n"
+                f"{status}\n"
+                f"🎯 Payout: ${payout:,.2f}"
+            )
+            
+            # Add to select menu (max 25 options)
+            if len(select_options) < 25:
+                fd_index = next(j for j, original_fd in enumerate(fds) if original_fd is fd)
+                select_options.append(
+                    discord.SelectOption(
+                        label=f"FD #{i+1} - ${amount:,.0f}",
+                        description=f"{duration}d @ {rate*100:.1f}%/d | {status.replace('**', '').replace('✅ ', '').replace('🕒 ', '')}",
+                        value=str(fd_index),
+                        emoji="✅" if now >= mature_time else "🕒"
+                    )
+                )
+                
+        except Exception:
+            fd_details.append(f"**FD #{i+1}** - ${amount:,.2f} (Legacy FD)")
+    
+    # Add FD details to embed (split into multiple fields if needed)
+    for i in range(0, len(fd_details), 3):
+        field_value = "\n\n".join(fd_details[i:i+3])
+        embed.add_field(
+            name=f"💼 Fixed Deposits {i+1}-{min(i+3, len(fd_details))}",
+            value=field_value,
+            inline=True
+        )
+    
+    embed.add_field(
+        name="📊 Summary",
+        value=(
+            f"**Total Invested:** ${total_invested:,.2f}\n"
+            f"**Matured FDs:** {matured_count}\n"
+            f"**Matured Value:** ${total_matured_value:,.2f}"
+        ),
+        inline=False
+    )
+    
+    embed.set_footer(text="Create new FDs or withdraw matured ones using the buttons below")
+    
+    view = FDManagementView(user_id)
+    if select_options:
+        view.select_fd_to_withdraw.options = select_options
+    
+    return embed, view
+
 @bot.command(aliases=['wfd'])
 async def withdraw_fd(ctx, fd_number: int = None):
+    if fd_number is None:
+        # Show interactive FD management panel
+        embed, view = create_fd_embed_and_view(ctx.author.id)
+        await ctx.send(embed=embed, view=view)
+        return
+    
+    # Legacy support for direct FD number withdrawal
     data = get_user_data(ctx.author.id)
     fds = data.get("fds", [])
     active_fds = [fd for fd in fds if not fd.get("isWithdrawn", False)]
     if not active_fds:
         await ctx.send("You have no active FDs.")
         return
-    if fd_number is None:
-        # Show list of active FDs
-        msg = "Your active FDs:\n"
-        for i, fd in enumerate(fds):
-            if fd.get("isWithdrawn", False):
-                continue
-            amount = fd.get("amount", 0)
-            duration = fd.get("duration", 7)
-            rate = fd.get("interestRate", fd.get("rate", 0.05))
-            mature_time = fd.get("matureTime")
-            if isinstance(mature_time, str):
-                mature_time = datetime.fromisoformat(mature_time)
-            now = datetime.utcnow()
-            days_left = max(0, (mature_time - now).days)
-            status = "Matured" if now >= mature_time else f"{days_left}d left"
-            msg += f"FD#{i+1}: ${amount:.2f} | {duration}d @ {rate*100:.2f}%/d | {status}\n"
-        msg += "\nTo withdraw, use: !withdraw_fd <fd_number> (e.g. !withdraw_fd 2)"
-        await ctx.send(msg)
-        return
+        
     fd_index = fd_number - 1
     success, error_msg, fd_result = withdraw_single_fd(data, fd_index)
     if not success:
@@ -664,8 +976,235 @@ async def stock(ctx, symbol: str):
             else:
                 await ctx.send("Error fetching stock data.")
 
+# Stock Investment UI Components
+class StockInvestmentView(ui.View):
+    def __init__(self, user_id):
+        super().__init__(timeout=300)
+        self.user_id = user_id
+
+    @ui.button(label='💰 Quick Invest', style=discord.ButtonStyle.green, emoji='📈')
+    async def quick_invest(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your investment panel!", ephemeral=True)
+            return
+        await interaction.response.send_modal(QuickInvestModal())
+
+    @ui.button(label='💸 Quick Sell', style=discord.ButtonStyle.red, emoji='📊')
+    async def quick_sell(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your investment panel!", ephemeral=True)
+            return
+        data = get_user_data(interaction.user.id)
+        if not data.get('stocks'):
+            await interaction.response.send_message("You don't own any stocks to sell!", ephemeral=True)
+            return
+        await interaction.response.send_modal(QuickSellModal())
+
+    @ui.button(label='🔍 Stock Lookup', style=discord.ButtonStyle.blurple, emoji='📉')
+    async def stock_lookup(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your investment panel!", ephemeral=True)
+            return
+        await interaction.response.send_modal(StockLookupModal())
+
+class QuickInvestModal(ui.Modal, title='Quick Stock Investment'):
+    symbol = ui.TextInput(label='Stock Symbol', placeholder='Enter symbol (e.g., AAPL, GOOGL)', max_length=10)
+    amount = ui.TextInput(label='Investment Amount', placeholder='Enter amount (e.g., 1000)', max_length=20)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        try:
+            invest_symbol = self.symbol.value.upper().strip()
+            invest_amount = float(self.amount.value)
+            
+            if invest_amount <= 0:
+                await interaction.response.send_message("Investment amount must be positive!", ephemeral=True)
+                return
+            
+            data = get_user_data(interaction.user.id)
+            if data['wallet'] < invest_amount:
+                await interaction.response.send_message(f"Insufficient wallet balance! You have ${data['wallet']:.2f}", ephemeral=True)
+                return
+            
+            url = f'https://finnhub.io/api/v1/quote?symbol={invest_symbol}&token={FINNHUB_API_KEY}'
+            async with aiohttp.ClientSession() as session:
+                async with session.get(url) as resp:
+                    if resp.status == 200:
+                        result = await resp.json()
+                        price = result.get('c')
+                        if price:
+                            shares = invest_amount / price
+                            data['wallet'] -= invest_amount
+                            if invest_symbol not in data['stocks']:
+                                data['stocks'][invest_symbol] = {"invested": 0.0, "shares": 0.0}
+                            data['stocks'][invest_symbol]['invested'] += invest_amount
+                            data['stocks'][invest_symbol]['shares'] += shares
+                            update_user_data(interaction.user.id, data)
+                            
+                            await interaction.response.send_message(
+                                f"✅ **Investment Successful!**\n"
+                                f"📊 Stock: {invest_symbol}\n"
+                                f"💰 Invested: ${invest_amount:,.2f}\n"
+                                f"📈 Price: ${price:.2f} per share\n"
+                                f"💼 Shares: {shares:.4f}\n"
+                                f"💵 Remaining Wallet: ${data['wallet']:,.2f}", 
+                                ephemeral=True
+                            )
+                        else:
+                            await interaction.response.send_message(f"Invalid stock symbol: {invest_symbol}", ephemeral=True)
+                    else:
+                        await interaction.response.send_message("Error fetching stock data. Please try again.", ephemeral=True)
+        except ValueError:
+            await interaction.response.send_message("Please enter valid values!", ephemeral=True)
+        except Exception as e:
+            await interaction.response.send_message("An error occurred. Please try again.", ephemeral=True)
+
+class QuickSellModal(ui.Modal, title='Quick Stock Sale'):
+    symbol = ui.TextInput(label='Stock Symbol', placeholder='Enter symbol (e.g., AAPL)', max_length=10)
+    shares = ui.TextInput(label='Shares to Sell', placeholder='Enter number of shares or "all"', max_length=20)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        try:
+            sell_symbol = self.symbol.value.upper().strip()
+            data = get_user_data(interaction.user.id)
+            
+            if sell_symbol not in data.get('stocks', {}):
+                await interaction.response.send_message(f"You don't own any {sell_symbol} stocks!", ephemeral=True)
+                return
+            
+            stock_info = data['stocks'][sell_symbol]
+            total_shares = stock_info['shares']
+            
+            if self.shares.value.lower().strip() == "all":
+                sell_shares = total_shares
+            else:
+                sell_shares = float(self.shares.value)
+            
+            if sell_shares <= 0 or sell_shares > total_shares:
+                await interaction.response.send_message(f"Invalid share amount! You own {total_shares:.4f} shares of {sell_symbol}", ephemeral=True)
+                return
+            
+            url = f'https://finnhub.io/api/v1/quote?symbol={sell_symbol}&token={FINNHUB_API_KEY}'
+            async with aiohttp.ClientSession() as session:
+                async with session.get(url) as resp:
+                    if resp.status == 200:
+                        result = await resp.json()
+                        price = result.get('c')
+                        if price:
+                            proportion = sell_shares / total_shares
+                            sale_value = sell_shares * price
+                            invested_part = stock_info['invested'] * proportion
+                            gain_loss = sale_value - invested_part
+                            gain_percent = (gain_loss / invested_part * 100) if invested_part else 0
+                            
+                            data['wallet'] += sale_value
+                            stock_info['shares'] -= sell_shares
+                            stock_info['invested'] -= invested_part
+                            
+                            if stock_info['shares'] <= 0.0001:  # Essentially zero
+                                del data['stocks'][sell_symbol]
+                            
+                            update_user_data(interaction.user.id, data)
+                            
+                            gain_emoji = "📈" if gain_loss >= 0 else "📉"
+                            await interaction.response.send_message(
+                                f"✅ **Sale Completed!**\n"
+                                f"📊 Stock: {sell_symbol}\n"
+                                f"💼 Shares Sold: {sell_shares:.4f}\n"
+                                f"💰 Sale Price: ${price:.2f} per share\n"
+                                f"💵 Sale Value: ${sale_value:,.2f}\n"
+                                f"{gain_emoji} Gain/Loss: ${gain_loss:+,.2f} ({gain_percent:+.2f}%)\n"
+                                f"💰 New Wallet Balance: ${data['wallet']:,.2f}", 
+                                ephemeral=True
+                            )
+                        else:
+                            await interaction.response.send_message(f"Error getting price for {sell_symbol}", ephemeral=True)
+                    else:
+                        await interaction.response.send_message("Error fetching stock data. Please try again.", ephemeral=True)
+        except ValueError:
+            await interaction.response.send_message("Please enter valid values!", ephemeral=True)
+        except Exception as e:
+            await interaction.response.send_message("An error occurred. Please try again.", ephemeral=True)
+
+class StockLookupModal(ui.Modal, title='Stock Price Lookup'):
+    symbol = ui.TextInput(label='Stock Symbol', placeholder='Enter symbol (e.g., AAPL, TSLA)', max_length=10)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        try:
+            lookup_symbol = self.symbol.value.upper().strip()
+            
+            url = f'https://finnhub.io/api/v1/quote?symbol={lookup_symbol}&token={FINNHUB_API_KEY}'
+            async with aiohttp.ClientSession() as session:
+                async with session.get(url) as resp:
+                    if resp.status == 200:
+                        result = await resp.json()
+                        current_price = result.get('c')
+                        high_price = result.get('h')
+                        low_price = result.get('l')
+                        open_price = result.get('o')
+                        prev_close = result.get('pc')
+                        
+                        if current_price:
+                            change = current_price - prev_close if prev_close else 0
+                            change_percent = (change / prev_close * 100) if prev_close else 0
+                            change_emoji = "📈" if change >= 0 else "📉"
+                            
+                            await interaction.response.send_message(
+                                f"📉 **{lookup_symbol} Stock Information**\n"
+                                f"💰 **Current Price:** ${current_price:.2f}\n"
+                                f"{change_emoji} **Change:** ${change:+.2f} ({change_percent:+.2f}%)\n"
+                                f"🔄 **Open:** ${open_price:.2f}\n"
+                                f"📈 **High:** ${high_price:.2f}\n"
+                                f"📉 **Low:** ${low_price:.2f}\n"
+                                f"🔙 **Previous Close:** ${prev_close:.2f}", 
+                                ephemeral=True
+                            )
+                        else:
+                            await interaction.response.send_message(f"Invalid stock symbol: {lookup_symbol}", ephemeral=True)
+                    else:
+                        await interaction.response.send_message("Error fetching stock data. Please try again.", ephemeral=True)
+        except Exception as e:
+            await interaction.response.send_message("An error occurred. Please try again.", ephemeral=True)
+
 @bot.command(aliases=['inv'])
-async def invest(ctx, symbol: str, amount: float):
+async def invest(ctx, symbol: str = None, amount: float = None):
+    if symbol is None or amount is None:
+        # Show interactive investment panel
+        embed = discord.Embed(
+            title="📊 Stock Investment Center",
+            description="Invest in real stocks with live market data!",
+            color=discord.Color.green()
+        )
+        
+        data = get_user_data(ctx.author.id)
+        wallet = data.get('wallet', 0)
+        
+        embed.add_field(
+            name="💵 Available Funds",
+            value=f"**Wallet Balance:** ${wallet:,.2f}",
+            inline=True
+        )
+        
+        if data.get('stocks'):
+            portfolio_value = sum(info.get('invested', 0) for info in data['stocks'].values())
+            embed.add_field(
+                name="💼 Current Portfolio",
+                value=f"**Stocks Owned:** {len(data['stocks'])}\n**Total Invested:** ${portfolio_value:,.2f}",
+                inline=True
+            )
+        
+        embed.add_field(
+            name="📈 Quick Actions",
+            value="Use the buttons below for quick stock operations!",
+            inline=False
+        )
+        
+        embed.set_footer(text="All prices are real-time from financial markets")
+        
+        view = StockInvestmentView(ctx.author.id)
+        await ctx.send(embed=embed, view=view)
+        return
+    
+    # Legacy command support
     data = get_user_data(ctx.author.id)
     if data['wallet'] < amount:
         await ctx.send("Insufficient wallet balance.")
@@ -925,56 +1464,8 @@ async def salary_slash(interaction: discord.Interaction):
 @bot.tree.command(name="balance", description="Show your wallet, bank, FD, and stocks balance")
 async def balance_slash(interaction: discord.Interaction):
     try:
-        user_id = interaction.user.id
-        data = get_user_data(user_id)
-        wallet = data.get("wallet", 0.0)
-        bank = data.get("bank", 0.0)
-        fds = data.get("fds", [])
-        # FD summary (robust to legacy/migrated FDs)
-        if fds:
-            fd_lines = []
-            now = datetime.utcnow()
-            for i, fd in enumerate(fds):
-                if fd.get("isWithdrawn", False):
-                    continue
-                amount = fd.get("amount", fd.get("fd", 0.0))
-                duration = fd.get("duration", 7)
-                rate = fd.get("interestRate", fd.get("rate", 0.05))
-                start_str = fd.get("startTime") or fd.get("start") or fd.get("fd_timestamp")
-                mature_str = fd.get("matureTime")
-                try:
-                    start = datetime.fromisoformat(start_str) if start_str else None
-                except Exception:
-                    start = None
-                try:
-                    mature_time = datetime.fromisoformat(mature_str) if mature_str else (start + timedelta(days=duration) if start else None)
-                except Exception:
-                    mature_time = None
-                if mature_time and now and start:
-                    days_left = max(0, (mature_time - now).days)
-                    payout = amount * ((1 + rate) ** duration)
-                    status = "Matured" if now >= mature_time else f"{days_left}d left"
-                    fd_lines.append(f"FD#{i+1}: ${amount:.2f} → ${payout:.2f} ({duration}d @ {rate*100:.2f}%/d) [{status}]")
-                else:
-                    fd_lines.append(f"FD#{i+1}: ${amount:.2f} (legacy FD, details unavailable)")
-            fd_info = "\n".join(fd_lines) if fd_lines else "None"
-        else:
-            fd_info = "None"
-        if data.get('stocks'):
-            stocks_info = "\n".join([
-                f"{symbol.upper()}: {info.get('shares', 0):.4f} shares, Invested: ${info.get('invested', 0):.2f}"
-                for symbol, info in data['stocks'].items()
-            ])
-        else:
-            stocks_info = "None"
-        message = (
-            f"**Your Balance:**\n"
-            f"💵 Wallet: ${wallet:.2f}\n"
-            f"🏦 Bank: ${bank:.2f}\n"
-            f"📈 Fixed Deposits:\n{fd_info}\n"
-            f"📊 Stocks:\n{stocks_info}"
-        )
-        await interaction.response.send_message(message, ephemeral=True)
+        embed, view = create_balance_embed_and_view(interaction.user.id)
+        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
     except Exception as e:
         print(f"Error in /balance: {e}")
         try:
