@@ -116,6 +116,69 @@ async def give_money_slash(interaction: discord.Interaction, user: discord.User,
 async def leaderboard(ctx):
     """Classic prefix version of the global leaderboard"""
     await send_global_leaderboard(ctx=ctx)
+
+@bot.tree.command(name="serverleaderboard", description="Show the leaderboard of users in this server.")
+async def server_leaderboard_slash(interaction: discord.Interaction):
+    await interaction.response.defer()
+    await send_server_filtered_leaderboard(
+        guild=interaction.guild,
+        send=interaction.followup.send
+    )
+@bot.command(name="serverleaderboard", aliases=["sldb"]) #server leaderboard
+async def server_leaderboard(ctx):
+    await send_server_filtered_leaderboard(
+        guild=ctx.guild,
+        send=ctx.send
+    )
+async def send_server_filtered_leaderboard(guild, send):
+    """
+    Show a leaderboard of server members only, using global Firebase data.
+    """
+    data = db.reference("users").get() or {}
+    rankings = []
+
+    for member in guild.members:
+        if member.bot:
+            continue
+
+        user_id = str(member.id)
+        user_data = data.get(user_id)
+        if not user_data:
+            continue
+
+        wallet = user_data.get("wallet", 0)
+        bank = user_data.get("bank", 0)
+        fd_value = sum(fd.get("amount", 0) for fd in user_data.get("fds", []) if not fd.get("isWithdrawn", False))
+        stock_value = sum(stock.get("invested", 0) for stock in user_data.get("stocks", {}).values())
+        net = wallet + bank + fd_value + stock_value
+
+        if net > 0:
+            rankings.append((member.display_name, net))
+
+    if not rankings:
+        await send("🚫 No users in this server have financial data. Use `/salary` or `!salary` to begin.")
+        return
+
+    rankings.sort(key=lambda x: x[1], reverse=True)
+
+    embed = discord.Embed(
+        title=f"🏛️ Server Leaderboard: {guild.name}",
+        description="Top 10 members (Wallet + Bank + FDs + Stocks)",
+        color=discord.Color.blue()
+    )
+
+    for i, (name, net) in enumerate(rankings[:10], 1):
+        embed.add_field(
+            name=f"#{i} • {name}",
+            value=f"**Net Worth:** `${net:,.2f}`",
+            inline=False
+        )
+
+    embed.set_footer(text="Only includes users in this server")
+    embed.timestamp = datetime.utcnow()
+
+    await send(embed=embed)
+
     
 @bot.tree.command(name="leaderboard", description="Show the global net worth leaderboard.")
 async def leaderboard_slash(interaction: discord.Interaction):
@@ -307,6 +370,11 @@ async def help_command(ctx):
     embed.add_field(
         name="🏆 Social Commands",
         value="`!leaderboard` or `!ldb` - Show the global net worth leaderboard",
+        inline=False
+    )
+    embed.add_field(
+        name="🏆 Social Commands",
+        value="`!serverleaderboard` or `!sldb` - Show the server net worth leaderboard",
         inline=False
     )
 
