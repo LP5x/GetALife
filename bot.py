@@ -35,6 +35,44 @@ bot = commands.Bot(command_prefix='!', intents=intents, help_command=None)
 def is_admin(interaction: discord.Interaction):
     return str(interaction.user.id) in ADMIN_IDS
 
+# Utility function to parse amounts with k, m, b, t suffixes
+def parse_amount(amount_str):
+    """
+    Parse amount string with k, m, b, t suffixes.
+    Examples: "5k" -> 5000, "2.5m" -> 2500000, "1b" -> 1000000000
+    """
+    if isinstance(amount_str, (int, float)):
+        return float(amount_str)
+    
+    amount_str = str(amount_str).lower().strip()
+    
+    # Remove any commas
+    amount_str = amount_str.replace(',', '')
+    
+    # Define multipliers
+    multipliers = {
+        'k': 1_000,
+        'm': 1_000_000, 
+        'b': 1_000_000_000,
+        't': 1_000_000_000_000
+    }
+    
+    # Check if string ends with a suffix
+    if amount_str[-1] in multipliers:
+        suffix = amount_str[-1]
+        number_part = amount_str[:-1]
+        try:
+            base_amount = float(number_part)
+            return base_amount * multipliers[suffix]
+        except ValueError:
+            raise ValueError(f"Invalid amount format: {amount_str}")
+    else:
+        # No suffix, just parse as regular number
+        try:
+            return float(amount_str)
+        except ValueError:
+            raise ValueError(f"Invalid amount format: {amount_str}")
+
 @bot.tree.command(name="give_money", description="[Admin] Give money to any user (wallet)")
 @app_commands.describe(user="User to give money to", amount="Amount to give")
 async def give_money_slash(interaction: discord.Interaction, user: discord.User, amount: float):
@@ -154,21 +192,21 @@ async def help_command(ctx):
     # Banking Commands
     embed.add_field(
         name="🏦 Banking Commands",
-        value="`!deposit_bank` or `!dbk <amount>` - Deposit money to bank\n`!withdraw_bank` or `!wbk <amount>` - Withdraw money from bank",
+        value="`!deposit_bank` or `!dbk <amount>` - Deposit money to bank\n`!withdraw_bank` or `!wbk <amount>` - Withdraw money from bank\n💡 Use k/m/b/t suffixes: `!dbk 5k` = $5,000",
         inline=False
     )
     
     # Fixed Deposit Commands
     embed.add_field(
         name="📈 Fixed Deposit Commands",
-        value="`!deposit_fd` or `!dfd <amount> [duration]` - Create FD (7-365 days)\n`!withdraw_fd` or `!wfd [fd_number]` - Withdraw specific FD\n`!fd_status` - Check all active FDs",
+        value="`!deposit_fd` or `!dfd <amount> [duration]` - Create FD (7-365 days)\n`!withdraw_fd` or `!wfd [fd_number]` - Withdraw specific FD\n`!fd_status` - Check all active FDs\n💡 Use k/m/b/t suffixes: `!dfd 10k 30` = $10,000 for 30 days",
         inline=False
     )
     
     # Stock Commands
     embed.add_field(
         name="📊 Stock Commands",
-        value="`!stock <symbol>` - Get current stock price\n`!invest` or `!inv <symbol> <amount>` - Invest in stocks\n`!sell <symbol> <shares>` - Sell stock shares\n`!portfolio` or `!pf` - View your portfolio\n`!track_stock <symbol>` - Track stock in channel",
+        value="`!stock <symbol>` - Get current stock price\n`!invest` or `!inv <symbol> <amount>` - Invest in stocks\n`!sell <symbol> <shares>` - Sell stock shares\n`!portfolio` or `!pf` - View your portfolio\n`!track_stock <symbol>` - Track stock in channel\n💡 Use k/m/b/t suffixes: `!inv AAPL 2.5k` = $2,500",
         inline=False
     )
     
@@ -420,14 +458,14 @@ class QuickDepositModal(ui.Modal, title='Quick Bank Deposit'):
 
     async def on_submit(self, interaction: discord.Interaction):
         try:
-            deposit_amount = float(self.amount.value)
+            deposit_amount = parse_amount(self.amount.value)
             if deposit_amount <= 0:
                 await interaction.response.send_message("Amount must be positive!", ephemeral=True)
                 return
             
             data = get_user_data(interaction.user.id)
             if data['wallet'] < deposit_amount:
-                await interaction.response.send_message(f"Insufficient wallet balance! You have ${data['wallet']:.2f}", ephemeral=True)
+                await interaction.response.send_message(f"Insufficient wallet balance! You have ${data['wallet']:,.2f}", ephemeral=True)
                 return
             
             data['wallet'] -= deposit_amount
@@ -435,26 +473,26 @@ class QuickDepositModal(ui.Modal, title='Quick Bank Deposit'):
             update_user_data(interaction.user.id, data)
             
             await interaction.response.send_message(
-                f"✅ Successfully deposited ${deposit_amount:.2f} to your bank!\n"
-                f"💵 Wallet: ${data['wallet']:.2f} | 🏦 Bank: ${data['bank']:.2f}", 
+                f"✅ Successfully deposited ${deposit_amount:,.2f} to your bank!\n"
+                f"💵 Wallet: ${data['wallet']:,.2f} | 🏦 Bank: ${data['bank']:,.2f}", 
                 ephemeral=True
             )
         except ValueError:
-            await interaction.response.send_message("Please enter a valid number!", ephemeral=True)
+            await interaction.response.send_message("Please enter a valid amount! Use numbers or k/m/b/t suffixes (e.g., 5k, 2.5m)", ephemeral=True)
 
 class QuickWithdrawModal(ui.Modal, title='Quick Bank Withdrawal'):
     amount = ui.TextInput(label='Amount to Withdraw', placeholder='Enter amount (e.g., 500)', max_length=20)
 
     async def on_submit(self, interaction: discord.Interaction):
         try:
-            withdraw_amount = float(self.amount.value)
+            withdraw_amount = parse_amount(self.amount.value)
             if withdraw_amount <= 0:
                 await interaction.response.send_message("Amount must be positive!", ephemeral=True)
                 return
             
             data = get_user_data(interaction.user.id)
             if data['bank'] < withdraw_amount:
-                await interaction.response.send_message(f"Insufficient bank balance! You have ${data['bank']:.2f}", ephemeral=True)
+                await interaction.response.send_message(f"Insufficient bank balance! You have ${data['bank']:,.2f}", ephemeral=True)
                 return
             
             data['bank'] -= withdraw_amount
@@ -462,12 +500,12 @@ class QuickWithdrawModal(ui.Modal, title='Quick Bank Withdrawal'):
             update_user_data(interaction.user.id, data)
             
             await interaction.response.send_message(
-                f"✅ Successfully withdrew ${withdraw_amount:.2f} from your bank!\n"
-                f"💵 Wallet: ${data['wallet']:.2f} | 🏦 Bank: ${data['bank']:.2f}", 
+                f"✅ Successfully withdrew ${withdraw_amount:,.2f} from your bank!\n"
+                f"💵 Wallet: ${data['wallet']:,.2f} | 🏦 Bank: ${data['bank']:,.2f}", 
                 ephemeral=True
             )
         except ValueError:
-            await interaction.response.send_message("Please enter a valid number!", ephemeral=True)
+            await interaction.response.send_message("Please enter a valid amount! Use numbers or k/m/b/t suffixes (e.g., 5k, 2.5m)", ephemeral=True)
 
 def create_balance_embed_and_view(user_id):
     data = get_user_data(user_id)
@@ -544,37 +582,64 @@ async def balance(ctx):
 
 
 @bot.command(aliases=['dbk'])
-async def deposit_bank(ctx, amount: float):
-    data = get_user_data(ctx.author.id)
-    if data['wallet'] < amount:
-        await ctx.send("Insufficient wallet balance.")
+async def deposit_bank(ctx, amount):
+    try:
+        parsed_amount = parse_amount(amount)
+        if parsed_amount <= 0:
+            await ctx.send("Amount must be positive.")
+            return
+    except ValueError as e:
+        await ctx.send(f"Invalid amount format. Use numbers or k/m/b/t suffixes (e.g., 5k, 2.5m, 1b)")
         return
-    data['wallet'] -= amount
-    data['bank'] += amount
+    
+    data = get_user_data(ctx.author.id)
+    if data['wallet'] < parsed_amount:
+        await ctx.send(f"Insufficient wallet balance. You have ${data['wallet']:,.2f}")
+        return
+    data['wallet'] -= parsed_amount
+    data['bank'] += parsed_amount
     update_user_data(ctx.author.id, data)
-    await ctx.send(f"Deposited ${amount} into bank.")
+    await ctx.send(f"Deposited ${parsed_amount:,.2f} into bank.")
 
 @bot.command(aliases=['wbk'])
-async def withdraw_bank(ctx, amount: float):
-    data = get_user_data(ctx.author.id)
-    if data['bank'] < amount:
-        await ctx.send("Insufficient bank balance.")
+async def withdraw_bank(ctx, amount):
+    try:
+        parsed_amount = parse_amount(amount)
+        if parsed_amount <= 0:
+            await ctx.send("Amount must be positive.")
+            return
+    except ValueError as e:
+        await ctx.send(f"Invalid amount format. Use numbers or k/m/b/t suffixes (e.g., 5k, 2.5m, 1b)")
         return
-    data['bank'] -= amount
-    data['wallet'] += amount
+    
+    data = get_user_data(ctx.author.id)
+    if data['bank'] < parsed_amount:
+        await ctx.send(f"Insufficient bank balance. You have ${data['bank']:,.2f}")
+        return
+    data['bank'] -= parsed_amount
+    data['wallet'] += parsed_amount
     update_user_data(ctx.author.id, data)
-    await ctx.send(f"Withdrew ${amount} from bank to wallet.")
+    await ctx.send(f"Withdrew ${parsed_amount:,.2f} from bank to wallet.")
 
 
 @bot.command(aliases=['dfd'])
-async def deposit_fd(ctx, amount: float, duration: int = 7):
+async def deposit_fd(ctx, amount, duration: int = 7):
     """
     Deposit money into a Fixed Deposit. Optionally specify duration in days (default 7).
     Usage: !deposit_fd <amount> [duration]
     """
+    try:
+        parsed_amount = parse_amount(amount)
+        if parsed_amount <= 0:
+            await ctx.send("Amount must be positive.")
+            return
+    except ValueError as e:
+        await ctx.send(f"Invalid amount format. Use numbers or k/m/b/t suffixes (e.g., 5k, 2.5m, 1b)")
+        return
+    
     data = get_user_data(ctx.author.id)
-    if data['wallet'] < amount:
-        await ctx.send("Insufficient wallet balance.")
+    if data['wallet'] < parsed_amount:
+        await ctx.send(f"Insufficient wallet balance. You have ${data['wallet']:,.2f}")
         return
     if duration < 1 or duration > 365:
         await ctx.send("Duration must be between 1 and 365 days.")
@@ -589,17 +654,17 @@ async def deposit_fd(ctx, amount: float, duration: int = 7):
     now = datetime.utcnow()
     mature_time = now + timedelta(days=duration)
     fd_obj = {
-        "amount": amount,
+        "amount": parsed_amount,
         "interestRate": rate,
         "duration": duration,
         "startTime": now.isoformat(),
         "matureTime": mature_time.isoformat(),
         "isWithdrawn": False
     }
-    data['wallet'] -= amount
+    data['wallet'] -= parsed_amount
     data.setdefault("fds", []).append(fd_obj)
     update_user_data(ctx.author.id, data)
-    await ctx.send(f"FD created: ${amount} for {duration}d at {rate*100:.2f}%/day. Matures on {mature_time.date()}.")
+    await ctx.send(f"FD created: ${parsed_amount:,.2f} for {duration}d at {rate*100:.2f}%/day. Matures on {mature_time.date()}.")
 
 
 # --- FD WITHDRAWAL LOGIC FOR SINGLE FD WITH EARLY PENALTY ---
@@ -765,7 +830,7 @@ class CreateFDModal(ui.Modal, title='Create Fixed Deposit'):
 
     async def on_submit(self, interaction: discord.Interaction):
         try:
-            fd_amount = float(self.amount.value)
+            fd_amount = parse_amount(self.amount.value)
             fd_duration = int(self.duration.value) if self.duration.value else 7
             
             if fd_amount <= 0:
@@ -777,7 +842,7 @@ class CreateFDModal(ui.Modal, title='Create Fixed Deposit'):
             
             data = get_user_data(interaction.user.id)
             if data['wallet'] < fd_amount:
-                await interaction.response.send_message(f"Insufficient wallet balance! You have ${data['wallet']:.2f}", ephemeral=True)
+                await interaction.response.send_message(f"Insufficient wallet balance! You have ${data['wallet']:,.2f}", ephemeral=True)
                 return
             
             # Interest rate by duration
@@ -1016,7 +1081,7 @@ class QuickInvestModal(ui.Modal, title='Quick Stock Investment'):
     async def on_submit(self, interaction: discord.Interaction):
         try:
             invest_symbol = self.symbol.value.upper().strip()
-            invest_amount = float(self.amount.value)
+            invest_amount = parse_amount(self.amount.value)
             
             if invest_amount <= 0:
                 await interaction.response.send_message("Investment amount must be positive!", ephemeral=True)
@@ -1024,7 +1089,7 @@ class QuickInvestModal(ui.Modal, title='Quick Stock Investment'):
             
             data = get_user_data(interaction.user.id)
             if data['wallet'] < invest_amount:
-                await interaction.response.send_message(f"Insufficient wallet balance! You have ${data['wallet']:.2f}", ephemeral=True)
+                await interaction.response.send_message(f"Insufficient wallet balance! You have ${data['wallet']:,.2f}", ephemeral=True)
                 return
             
             url = f'https://finnhub.io/api/v1/quote?symbol={invest_symbol}&token={FINNHUB_API_KEY}'
@@ -1206,10 +1271,19 @@ async def invest(ctx, symbol: str = None, amount: float = None):
         await ctx.send(embed=embed, view=view)
         return
     
-    # Legacy command support
+    # Legacy command support with amount parsing
+    try:
+        parsed_amount = parse_amount(amount)
+        if parsed_amount <= 0:
+            await ctx.send("Amount must be positive.")
+            return
+    except ValueError as e:
+        await ctx.send(f"Invalid amount format. Use numbers or k/m/b/t suffixes (e.g., 5k, 2.5m, 1b)")
+        return
+    
     data = get_user_data(ctx.author.id)
-    if data['wallet'] < amount:
-        await ctx.send("Insufficient wallet balance.")
+    if data['wallet'] < parsed_amount:
+        await ctx.send(f"Insufficient wallet balance. You have ${data['wallet']:,.2f}")
         return
 
     url = f'https://finnhub.io/api/v1/quote?symbol={symbol.upper()}&token={FINNHUB_API_KEY}'
@@ -1219,14 +1293,14 @@ async def invest(ctx, symbol: str = None, amount: float = None):
                 result = await resp.json()
                 price = result.get('c')
                 if price:
-                    data['wallet'] -= amount
+                    data['wallet'] -= parsed_amount
                     symbol = symbol.upper()
                     if symbol not in data['stocks']:
                         data['stocks'][symbol] = {"invested": 0.0, "shares": 0.0}
-                    data['stocks'][symbol]['invested'] += amount
-                    data['stocks'][symbol]['shares'] += amount / price
+                    data['stocks'][symbol]['invested'] += parsed_amount
+                    data['stocks'][symbol]['shares'] += parsed_amount / price
                     update_user_data(ctx.author.id, data)
-                    await ctx.send(f"Invested ${amount:.2f} in {symbol} at ${price:.2f} per share.")
+                    await ctx.send(f"Invested ${parsed_amount:,.2f} in {symbol} at ${price:.2f} per share.")
                 else:
                     await ctx.send("Invalid stock symbol.")
             else:
@@ -1943,6 +2017,3 @@ async def on_ready():
     asyncio.create_task(sync_and_start())
 
 bot.run(TOKEN)
-
-
-
