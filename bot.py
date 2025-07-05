@@ -111,10 +111,80 @@ async def give_money_slash(interaction: discord.Interaction, user: discord.User,
     update_user_data(user.id, data)
     await interaction.response.send_message(f"Gave ${amount:.2f} to {member.mention} (wallet).", ephemeral=True)
     
+
+@bot.command(name="leaderboard", aliases=["ldb"])
+async def leaderboard(ctx):
+    """Classic prefix version of the global leaderboard"""
+    await send_global_leaderboard(ctx=ctx)
+    
 @bot.tree.command(name="leaderboard", description="Show the global net worth leaderboard.")
 async def leaderboard_slash(interaction: discord.Interaction):
+    """Slash command version of the global leaderboard"""
     await interaction.response.defer()
     await send_global_leaderboard(interaction=interaction)
+
+async def send_global_leaderboard(ctx=None, interaction=None):
+    """
+    Show the global leaderboard of top users by net worth.
+    Can be called from both classic commands (ctx) and slash commands (interaction).
+    """
+    data = db.reference('users').get() or {}
+    rankings = []
+
+    for user_id, user_data in data.items():
+        try:
+            user_id_int = int(user_id)
+
+            if ctx:
+                user = ctx.guild.get_member(user_id_int) or await bot.fetch_user(user_id_int)
+            else:
+                user = interaction.guild.get_member(user_id_int) or await bot.fetch_user(user_id_int)
+
+            if user.bot:
+                continue
+
+            wallet = user_data.get("wallet", 0)
+            bank = user_data.get("bank", 0)
+            fd_value = sum(fd.get("amount", 0) for fd in user_data.get("fds", []) if not fd.get("isWithdrawn", False))
+            stock_value = sum(stock.get("invested", 0) for stock in user_data.get("stocks", {}).values())
+
+            net_worth = wallet + bank + fd_value + stock_value
+            if net_worth > 0:
+                rankings.append((user.name, net_worth))
+        except Exception:
+            continue  # Skip any broken entries
+
+    if not rankings:
+        msg = "🚫 No users have financial data yet. Use `/salary` or `!salary` to begin!"
+        if interaction:
+            await interaction.followup.send(msg)
+        else:
+            await ctx.send(msg)
+        return
+
+    rankings.sort(key=lambda x: x[1], reverse=True)
+
+    embed = discord.Embed(
+        title="🌐 Global Leaderboard",
+        description="Top 10 users ranked by total net worth (Wallet + Bank + FDs + Stocks)",
+        color=discord.Color.gold()
+    )
+
+    for i, (name, net) in enumerate(rankings[:10], 1):
+        embed.add_field(
+            name=f"#{i} • {name}",
+            value=f"**Net Worth:** `${net:,.2f}`",
+            inline=False
+        )
+
+    embed.set_footer(text="Get rich or try again 💸")
+    embed.timestamp = datetime.utcnow()
+
+    if interaction:
+        await interaction.followup.send(embed=embed)
+    else:
+        await ctx.send(embed=embed)
+
 
 @bot.tree.command(name="give_stock", description="[Admin] Give stock investment to any user")
 @app_commands.describe(user="User to give stock to", symbol="Stock symbol", amount="Amount to invest in the stock")
@@ -1627,63 +1697,6 @@ async def sell(ctx, symbol: str, shares: float):
                 f"> Gain/Loss: `${gain:+.2f}` ({gain_percent:+.2f}%)"
             )
 
-@bot.command(aliases=['ldb'])
-async def send_global_leaderboard(ctx=None, interaction=None):
-    """
-    Show the global leaderboard of top users by net worth.
-    Can be called from both classic commands (ctx) and slash commands (interaction).
-    """
-    data = db.reference('users').get() or {}
-    rankings = []
-
-    for user_id, user_data in data.items():
-        try:
-            user_id_int = int(user_id)
-            if ctx:
-                user = ctx.guild.get_member(user_id_int) or await bot.fetch_user(user_id_int)
-            else:
-                user = interaction.guild.get_member(user_id_int) or await bot.fetch_user(user_id_int)
-
-            if user.bot:
-                continue
-
-            wallet = user_data.get('wallet', 0)
-            bank = user_data.get('bank', 0)
-            fd_value = sum(fd.get('amount', 0) for fd in user_data.get('fds', []) if not fd.get('isWithdrawn', False))
-            stock_value = sum(stock.get('invested', 0) for stock in user_data.get('stocks', {}).values())
-
-            net_worth = wallet + bank + fd_value + stock_value
-            if net_worth > 0:
-                rankings.append((user.name, net_worth))
-        except:
-            continue
-
-    if not rankings:
-        msg = "🚫 No users have financial data yet. Use `/salary` or `!salary` to begin!"
-        if interaction:
-            await interaction.followup.send(msg)
-        else:
-            await ctx.send(msg)
-        return
-
-    rankings.sort(key=lambda x: x[1], reverse=True)
-
-    embed = discord.Embed(
-        title="🌐 Global Leaderboard",
-        description="Top 10 users by net worth (wallet + bank + FDs + investments)",
-        color=discord.Color.gold()
-    )
-
-    for i, (name, net) in enumerate(rankings[:10], 1):
-        embed.add_field(name=f"#{i} - {name}", value=f"**Net Worth:** ${net:,.2f}", inline=False)
-
-    embed.set_footer(text="Get rich or try again 💸")
-    embed.timestamp = datetime.utcnow()
-
-    if interaction:
-        await interaction.followup.send(embed=embed)
-    else:
-        await ctx.send(embed=embed)
 
     
 # Portfolio UI Components
