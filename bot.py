@@ -632,6 +632,14 @@ class BalanceView(ui.View):
         embed = await create_fd_status_embed(interaction.user.id)
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
+    @ui.button(label='🔄 Refresh Balance', style=discord.ButtonStyle.gray, emoji='♻️', row=1)
+    async def refresh_balance(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your balance panel!", ephemeral=True)
+            return
+        embed, view = create_balance_embed_and_view(interaction.user.id)
+        await interaction.response.edit_message(embed=embed, view=view)
+
 # Leaderboard Navigation View
 class LeaderboardView(ui.View):
     def __init__(self, is_global=True, guild=None):
@@ -721,59 +729,6 @@ async def create_fd_status_embed(user_id):
                 inline=True
             )
         return embed
-    
-    class BalanceView(ui.View):
-        def __init__(self, user_id):
-            super().__init__(timeout=300)  # 5 minute timeout
-            self.user_id = user_id
-    
-        # First row - Banking actions
-        @ui.button(label='💵 Quick Deposit', style=discord.ButtonStyle.green, emoji='🏦', row=0)
-        async def quick_deposit(self, interaction: discord.Interaction, button: ui.Button):
-            if interaction.user.id != self.user_id:
-                await interaction.response.send_message("This is not your balance panel!", ephemeral=True)
-                return
-            await interaction.response.send_modal(QuickDepositModal())
-    
-        @ui.button(label='💸 Quick Withdraw', style=discord.ButtonStyle.red, emoji='💰', row=0)
-        async def quick_withdraw(self, interaction: discord.Interaction, button: ui.Button):
-            if interaction.user.id != self.user_id:
-                await interaction.response.send_message("This is not your balance panel!", ephemeral=True)
-                return
-            await interaction.response.send_modal(QuickWithdrawModal())
-    
-        # Second row - Investment and FD actions
-        @ui.button(label='📊 Portfolio', style=discord.ButtonStyle.blurple, emoji='📈', row=1)
-        async def view_portfolio(self, interaction: discord.Interaction, button: ui.Button):
-            if interaction.user.id != self.user_id:
-                await interaction.response.send_message("This is not your balance panel!", ephemeral=True)
-                return
-            
-            data = get_user_data(interaction.user.id)
-            if not data["stocks"]:
-                await interaction.response.send_message("You don't own any stocks yet! Use `/invest` to get started.", ephemeral=True)
-                return
-            
-            # Create and show portfolio embed
-            embed, view = await create_portfolio_embed_and_view(interaction.user.id)
-            await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
-    
-        @ui.button(label='📈 View FDs', style=discord.ButtonStyle.secondary, emoji='💰', row=1)
-        async def view_fds(self, interaction: discord.Interaction, button: ui.Button):
-            if interaction.user.id != self.user_id:
-                await interaction.response.send_message("This is not your balance panel!", ephemeral=True)
-                return
-            # Show detailed FD status (same as !fds command)
-            embed = await create_fd_status_embed(interaction.user.id)
-            await interaction.response.send_message(embed=embed, ephemeral=True)
-    
-        @ui.button(label='🔄 Refresh Balance', style=discord.ButtonStyle.gray, emoji='♻️', row=1)
-        async def refresh_balance(self, interaction: discord.Interaction, button: ui.Button):
-            if interaction.user.id != self.user_id:
-                await interaction.response.send_message("This is not your balance panel!", ephemeral=True)
-                return
-            embed, view = create_balance_embed_and_view(interaction.user.id)
-            await interaction.response.edit_message(embed=embed, view=view)
 
 class StockInvestmentView(ui.View):
     def __init__(self, user_id):
