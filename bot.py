@@ -30,29 +30,15 @@ intents.message_content = True
 bot = commands.Bot(command_prefix='!', intents=intents, help_command=None)
 
 # --- ADMIN SLASH COMMANDS ---
-# List of allowed role names for admin commands (edit as needed)
+# Simple admin check function using only user IDs
 
-# --- ADMIN ROLES CONFIG ---
-ALLOWED_ADMIN_ROLE_NAMES = ["moderator", "owner"]  # Lowercase role names
-ALLOWED_ADMIN_ROLE_IDS = ["1387711928700506152", "1387709555756105801"]  # Role IDs as strings
-
-def has_allowed_role(interaction: discord.Interaction):
-    if not interaction.guild:
-        return False
-    member = interaction.guild.get_member(interaction.user.id)
-    if not member:
-        return False
-    for role in member.roles:
-        if role.name.lower() in ALLOWED_ADMIN_ROLE_NAMES:
-            return True
-        if str(role.id) in ALLOWED_ADMIN_ROLE_IDS:
-            return True
-    return False
+def is_admin(interaction: discord.Interaction):
+    return str(interaction.user.id) in ADMIN_IDS
 
 @bot.tree.command(name="give_money", description="[Admin] Give money to any user (wallet)")
 @app_commands.describe(user="User to give money to", amount="Amount to give")
 async def give_money_slash(interaction: discord.Interaction, user: discord.User, amount: float):
-    if not has_allowed_role(interaction):
+    if not is_admin(interaction):
         await interaction.response.send_message("You are not authorized to use this command.", ephemeral=True)
         return
     if amount <= 0:
@@ -72,7 +58,7 @@ async def give_money_slash(interaction: discord.Interaction, user: discord.User,
 @bot.tree.command(name="give_stock", description="[Admin] Give stock investment to any user")
 @app_commands.describe(user="User to give stock to", symbol="Stock symbol", amount="Amount to invest in the stock")
 async def give_stock_slash(interaction: discord.Interaction, user: discord.User, symbol: str, amount: float):
-    if not has_allowed_role(interaction):
+    if not is_admin(interaction):
         await interaction.response.send_message("You are not authorized to use this command.", ephemeral=True)
         return
     if amount <= 0:
@@ -200,9 +186,8 @@ async def help_command(ctx):
         inline=False
     )
     
-    # Admin Commands (if user has admin role or is in admin list)
-    if (any(role.name.lower() in ["moderator", "owner"] or str(role.id) in ["1387711928700506152", "1387709555756105801"] for role in ctx.author.roles) or 
-        str(ctx.author.id) in ADMIN_IDS):
+    # Admin Commands (if user is in admin list)
+    if str(ctx.author.id) in ADMIN_IDS:
         embed.add_field(
             name="🔧 Admin Commands",
             value="`!give_money <user> <amount>` - Give money to user\n`!give_stock <user> <symbol> <amount>` - Give stock investment to user",
@@ -1335,4 +1320,3 @@ async def on_ready():
     asyncio.create_task(sync_and_start())
 
 bot.run(TOKEN)
-
