@@ -2193,75 +2193,7 @@ async def sell_slash(interaction: discord.Interaction, symbol: str, shares: floa
                 ephemeral=True
             )
 
-@bot.tree.command(name="leaderboard", description="Show the server leaderboard by net worth")
-async def leaderboard_slash(interaction: discord.Interaction):
-    guild = interaction.guild
-    data = load_data()
-    rankings = []
-    for member in guild.members:
-        if member.bot:
-            continue
-        
-        # Try both string and integer user IDs
-        user_data = None
-        user_id_str = str(member.id)
-        user_id_int = member.id
-        
-        if data:
-            if user_id_str in data:
-                user_data = data[user_id_str]
-            elif str(user_id_int) in data:
-                user_data = data[str(user_id_int)]
-            # Also try getting data directly from Firebase if not in loaded data
-            else:
-                user_data = get_user_data(member.id)
-                # Only include if they have non-zero values
-                if (user_data.get('wallet', 0) == 0 and 
-                    user_data.get('bank', 0) == 0 and 
-                    not user_data.get('fds', []) and 
-                    not user_data.get('stocks', {})):
-                    continue
-        
-        if user_data:
-            # Calculate net worth properly
-            wallet = user_data.get('wallet', 0)
-            bank = user_data.get('bank', 0)
-            
-            # Calculate FD value (all active FDs)
-            fd_value = 0
-            fds = user_data.get('fds', [])
-            for fd in fds:
-                if not fd.get('isWithdrawn', False):
-                    fd_value += fd.get('amount', 0)
-            
-            # Calculate stock value (invested amount)
-            stock_value = 0
-            stocks = user_data.get('stocks', {})
-            for symbol, info in stocks.items():
-                stock_value += info.get('invested', 0)
-            
-            net = wallet + bank + fd_value + stock_value
-            if net > 0:  # Only include users with positive net worth
-                rankings.append((member.display_name, net))
-    if not rankings:
-        await interaction.response.send_message("No users with financial data found yet. Use `/salary` to start earning!", ephemeral=True)
-        return
-    rankings.sort(key=lambda x: x[1], reverse=True)
-    embed = discord.Embed(
-        title=f"🏆 Leaderboard for {guild.name}",
-        color=discord.Color.gold()
-    )
-    for i, (name, net) in enumerate(rankings[:10], 1):
-        embed.add_field(name=f"#{i} - {name}", value=f"Net Worth: ${net:,.2f}", inline=False)
-    await interaction.response.send_message(embed=embed, ephemeral=True)
 
-@bot.tree.command(name="portfolio", description="Show your stock portfolio and gains/losses")
-async def portfolio_slash(interaction: discord.Interaction):
-    embed, view = await create_portfolio_embed_and_view(interaction.user.id)
-    if view:
-        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
-    else:
-        await interaction.response.send_message(embed=embed, ephemeral=True)
 
 # --- SLASH COMMANDS END ---
 
