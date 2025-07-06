@@ -359,7 +359,72 @@ class HelpView(ui.View):
         self.user_id = user_id
         self.is_admin = is_admin
         self.current_page = 0
-        self.max_pages = 7 if is_admin else 6
+        # Calculate max pages dynamically
+        base_pages = 6  # Basic command pages
+        admin_pages = 1 if is_admin else 0
+        self.max_pages = base_pages + admin_pages
+    
+    def get_all_embeds(self):
+        """Get all embeds to determine total pages dynamically"""
+        embeds = []
+        
+        # Pages 0-5: Basic command pages (same as before)
+        embeds.extend([
+            # Page 0: Basic Commands
+            discord.Embed(
+                title="💰 GetAlife Bot Help - Basic Commands",
+                description="Essential commands to get started with the elite financial bot",
+                color=discord.Color.blue()
+            ),
+            # Page 1: Banking Commands
+            discord.Embed(
+                title="💰 GetAlife Bot Help - Banking & Investments",
+                description="Manage your money with advanced banking and investment features",
+                color=discord.Color.green()
+            ),
+            # Page 2: Stock Trading & Automation
+            discord.Embed(
+                title="💰 GetAlife Bot Help - Stock Trading & Automation",
+                description="Real-time stock trading with AI-powered automation",
+                color=discord.Color.gold()
+            ),
+            # Page 3: NFTs & Marketplace
+            discord.Embed(
+                title="💰 GetAlife Bot Help - NFTs & Marketplace",
+                description="Collect, trade, and auction unique digital assets",
+                color=discord.Color.purple()
+            ),
+            # Page 4: Casino & Gambling
+            discord.Embed(
+                title="💰 GetAlife Bot Help - Casino & Gambling",
+                description="Test your luck with various casino games",
+                color=discord.Color.red()
+            ),
+            # Page 5: Social & Advanced Features
+            discord.Embed(
+                title="💰 GetAlife Bot Help - Social & Advanced Features",
+                description="Competition, analytics, and cutting-edge features",
+                color=discord.Color.blurple()
+            ),
+            # Page 6: Quick Reference
+            discord.Embed(
+                title="💰 GetAlife Bot Help - Quick Command Reference",
+                description="Essential commands with all their aliases",
+                color=discord.Color.dark_gray()
+            )
+        ])
+        
+        # Add admin page if user is admin
+        if self.is_admin:
+            embeds.append(
+                discord.Embed(
+                    title="💰 GetAlife Bot Help - Admin Commands",
+                    description="Administrative commands for bot management",
+                    color=discord.Color.red()
+                )
+            )
+        
+        return embeds
     
     def get_embed(self, page: int):
         embeds = [
@@ -371,9 +436,9 @@ class HelpView(ui.View):
             ).add_field(
                 name="💵 Core Commands",
                 value=(
-                    "`!salary` or `!sal` - Claim your salary (12h cooldown, streak bonus)\n"
-                    "`!balance` or `!bal` - Show your elite financial dashboard\n"
-                    "`!analytics` - Advanced performance analytics\n"
+                    "`!salary` / `!sal` - Claim your salary (12h cooldown, streak bonus)\n"
+                    "`!balance` / `!bal` - Show your elite financial dashboard\n"
+                    "`!analytics` / `!stats` / `!performance` - Advanced performance analytics\n"
                     "`!help` - Show this comprehensive help menu"
                 ),
                 inline=False
@@ -398,18 +463,18 @@ class HelpView(ui.View):
             ).add_field(
                 name="🏦 Banking Commands",
                 value=(
-                    "`!deposit_bank` or `!dbk <amount>` - Deposit money to bank\n"
-                    "`!withdraw_bank` or `!wbk <amount>` - Withdraw money from bank\n"
-                    "`!analytics` or `!stats` - View performance analytics\n"
+                    "`!deposit_bank` / `!dbk <amount>` - Deposit money to bank\n"
+                    "`!withdraw_bank` / `!wbk <amount>` - Withdraw money from bank\n"
+                    "`!analytics` / `!stats` / `!performance` - View performance analytics\n"
                     "💡 Use k/m/b/t suffixes: `!dbk 5k` = $5,000"
                 ),
                 inline=False
             ).add_field(
                 name="📈 Fixed Deposit Commands",
                 value=(
-                    "`!deposit_fd` or `!dfd <amount> [duration]` - Create FD (7-365 days)\n"
-                    "`!withdraw_fd` or `!wfd [fd_number]` - Withdraw specific FD\n"
-                    "`!fd_status` or `!fds` - Check detailed FD status\n"
+                    "`!deposit_fd` / `!dfd <amount> [duration]` - Create FD (7-365 days)\n"
+                    "`!withdraw_fd` / `!wfd [fd_number]` - Withdraw specific FD\n"
+                    "`!fd_status` / `!fds` - Check detailed FD status\n"
                     "💡 Interactive buttons for easy FD management"
                 ),
                 inline=False
@@ -434,19 +499,19 @@ class HelpView(ui.View):
                 name="📊 Manual Trading Commands",
                 value=(
                     "`!stock <symbol>` - Get current stock price\n"
-                    "`!invest` or `!inv <symbol> <amount>` - Invest in stocks\n"
+                    "`!invest` / `!inv <symbol> <amount>` - Invest in stocks\n"
                     "`!sell <symbol> <shares>` - Sell stock shares\n"
-                    "`!portfolio` or `!pf` - View detailed portfolio\n"
+                    "`!portfolio` / `!pf` - View detailed portfolio\n"
                     "`!track_stock <symbol>` - Track stock in channel"
                 ),
                 inline=False
             ).add_field(
                 name="🤖 Automated Trading",
                 value=(
-                    "`!auto_trading` - Access automation system\n"
-                    "`!add_strategy <symbol> <budget> <type>` - Add AI strategy\n"
-                    "`!toggle_trading` - Enable/disable automation\n"
-                    "`!set_risk <stop%> <profit%>` - Configure risk management\n"
+                    "`!auto_trading` / `!autotrading` / `!autotrade` - Access automation system\n"
+                    "`!add_strategy` / `!addstrat <symbol> <budget> <type>` - Add AI strategy\n"
+                    "`!toggle_trading` / `!toggletrade` - Enable/disable automation\n"
+                    "`!set_risk` / `!setrisk` / `!risk_management <stop%> <profit%>` - Configure risk\n"
                     "**Types:** momentum, mean_reversion, breakout"
                 ),
                 inline=False
@@ -470,9 +535,9 @@ class HelpView(ui.View):
             ).add_field(
                 name="🖼️ NFT Collection Commands",
                 value=(
-                    "`!nft_collection` or `!nfts` - View your collection\n"
-                    "`!nft_mint` or `!mint` - Mint random NFT ($1,000)\n"
-                    "`!nft_marketplace` or `!marketplace` - Browse marketplace\n"
+                    "`!nft_collection` / `!nfts` / `!collection` - View your collection\n"
+                    "`!nft_mint` / `!mint` - Mint random NFT ($1,000)\n"
+                    "`!nft_marketplace` / `!marketplace` / `!market` - Browse marketplace\n"
                     "`!nft_sell <id> <price>` - List NFT for sale"
                 ),
                 inline=False
@@ -505,11 +570,11 @@ class HelpView(ui.View):
             ).add_field(
                 name="🎰 Casino Game Commands",
                 value=(
-                    "`!casino` or `!gambling` - Access casino lobby\n"
-                    "`!slots <bet>` - Slot machine (min $10)\n"
-                    "`!dice <bet> <high/low>` - Dice prediction (min $5)\n"
-                    "`!roulette <bet> <type>` - Roulette wheel (min $10)\n"
-                    "`!gambling_stats` - View your casino statistics"
+                    "`!casino` / `!gambling` / `!games` - Access casino lobby\n"
+                    "`!slots` / `!slot <bet>` - Slot machine (min $10)\n"
+                    "`!dice` / `!diceroll <bet> <high/low>` - Dice prediction (min $5)\n"
+                    "`!roulette` / `!roul <bet> <type>` - Roulette wheel (min $10)\n"
+                    "`!gambling_stats` / `!gamblingstats` / `!casinostats` - View casino statistics"
                 ),
                 inline=False
             ).add_field(
@@ -539,19 +604,20 @@ class HelpView(ui.View):
             ).add_field(
                 name="🏆 Social & Competition Commands",
                 value=(
-                    "`!leaderboard` or `!ldb` - Global net worth rankings\n"
-                    "`!serverleaderboard` or `!sldb` - Server-specific rankings\n"
-                    "`!analytics` or `!stats` - Personal performance metrics\n"
-                    "🔄 **Interactive Navigation** - Buttons to switch views"
+                    "`!leaderboard` / `!ldb` - Global net worth rankings\n"
+                    "`!serverleaderboard` / `!sldb` - Server-specific rankings\n"
+                    "`!analytics` / `!stats` / `!performance` - Personal performance metrics\n"
+                    "`!achievements` / `!achieve` / `!badges` - View your achievements\n"
+                    "`!my_achievements` / `!myach` / `!mybadges` - Detailed achievement progress"
                 ),
                 inline=False
             ).add_field(
-                name="📈 Analytics & Performance",
+                name="💎 Gems & Special Features",
                 value=(
-                    "• **Financial Overview** - Total earned, spent, profit margins\n"
-                    "• **Trading History** - Track all your investment decisions\n"
-                    "• **User Tiers** - Advance from Entrepreneur to Diamond Elite\n"
-                    "• **Real-time Updates** - Live data with refresh buttons"
+                    "`!gems` - Check your gem balance\n"
+                    "`!daily_gems` / `!dgems` / `!claim_gems` - Claim daily gem bonus\n"
+                    "`!open_box <type>` - Open lootboxes (bronze/silver/gold)\n"
+                    "`!guild_deposit <amount>` - Contribute to server fund"
                 ),
                 inline=False
             ).add_field(
@@ -560,7 +626,7 @@ class HelpView(ui.View):
                     "🔒 **Security System** - Anti-cheat & fraud detection\n"
                     "📱 **Slash Commands** - All commands as `/command`\n"
                     "🔄 **Interactive UI** - Buttons, modals, and live updates\n"
-                    "🏆 **Tier Progression** - Unlock features as you advance"
+                    "🏆 **Achievement System** - Unlock achievements and earn rewards"
                 ),
                 inline=False
             )
@@ -570,17 +636,17 @@ class HelpView(ui.View):
         embeds.append(
             discord.Embed(
                 title="💰 GetAlife Bot Help - Quick Command Reference",
-                description="Essential commands for quick access",
+                description="Essential commands with all their aliases",
                 color=discord.Color.dark_gray()
             ).add_field(
                 name="🚀 Most Used Commands",
                 value=(
-                    "`!balance` or `!bal` - Financial dashboard\n"
-                    "`!salary` or `!sal` - Claim salary\n"
-                    "`!invest AAPL 1000` - Invest in stocks\n"
-                    "`!slots 100` - Play slot machine\n"
-                    "`!nft_mint` - Mint random NFT\n"
-                    "`!leaderboard` - Global rankings"
+                    "`!balance` / `!bal` - Financial dashboard\n"
+                    "`!salary` / `!sal` - Claim salary\n"
+                    "`!invest` / `!inv AAPL 1000` - Invest in stocks\n"
+                    "`!slots` / `!slot 100` - Play slot machine\n"
+                    "`!nft_mint` / `!mint` - Mint random NFT\n"
+                    "`!leaderboard` / `!ldb` - Global rankings"
                 ),
                 inline=True
             ).add_field(
@@ -608,13 +674,13 @@ class HelpView(ui.View):
                     "• **Maintain Streaks** - Claim salary within 24h\n"
                     "• **Use Automation** - Set up AI trading strategies\n"
                     "• **Gamble Responsibly** - Set limits and have fun\n"
-                    "• **Collect NFTs** - Rare ones can be very valuable"
+                    "• **Collect Achievements** - Earn rewards for progress"
                 ),
                 inline=False
             )
         )
         
-        # Page 6/7: Admin Commands (only if admin)
+        # Admin Commands Page (only if admin)
         if self.is_admin:
             embeds.append(
                 discord.Embed(
@@ -627,7 +693,8 @@ class HelpView(ui.View):
                         "`!give_money <user> <amount>` - Give money to user (wallet)\n"
                         "`!give_stock <user> <symbol> <amount>` - Give stock investment to user\n"
                         "`/give_money` - Slash version of give money\n"
-                        "`/give_stock` - Slash version of give stock"
+                        "`/give_stock` - Slash version of give stock\n"
+                        "`/stock_split <symbol> <ratio>` - Trigger a stock split"
                     ),
                     inline=False
                 ).add_field(
@@ -635,7 +702,8 @@ class HelpView(ui.View):
                     value=(
                         "• Admin commands are restricted to authorized users only\n"
                         "• Use with caution as they directly modify user data\n"
-                        "• Both prefix and slash versions available"
+                        "• Both prefix and slash versions available\n"
+                        "• Stock splits affect all users holding that stock"
                     ),
                     inline=False
                 )
@@ -675,7 +743,7 @@ class HelpView(ui.View):
             await interaction.response.send_message("This is not your help menu!", ephemeral=True)
             return
         
-        if self.current_page < self.max_pages - 1:
+        if self.current_page < len(self.get_all_embeds()) - 1:
             self.current_page += 1
             embed = self.get_embed(self.current_page)
             await interaction.response.edit_message(embed=embed, view=self)
