@@ -5,7 +5,7 @@ ADMIN_IDS = ["727786733500104715", "767963902649958400"]
 import discord
 from discord.ext import commands, tasks
 from discord import app_commands, ui
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import json
 import math
 import os
@@ -183,7 +183,7 @@ async def send_global_leaderboard(ctx=None, interaction=None, show_buttons=False
         )
 
     embed.set_footer(text="Get rich or try again 💸 • Use buttons below to navigate")
-    embed.timestamp = datetime.utcnow()
+    embed.timestamp = datetime.now(timezone.utc)
 
     view = LeaderboardView(is_global=True) if show_buttons else None
     
@@ -259,7 +259,7 @@ async def send_server_filtered_leaderboard(guild, send, show_buttons=False):
         )
 
     embed.set_footer(text="Only includes users in this server • Use buttons below to navigate")
-    embed.timestamp = datetime.utcnow()
+    embed.timestamp = datetime.now(timezone.utc)
 
     view = LeaderboardView(is_global=False, guild=guild) if show_buttons else None
     
@@ -643,7 +643,7 @@ class HelpView(ui.View):
         
         embed = embeds[page]
         embed.set_footer(text=f"Page {page + 1}/{len(embeds)} • Use arrows to navigate")
-        embed.timestamp = datetime.utcnow()
+        embed.timestamp = datetime.now(timezone.utc)
         return embed
     
     @ui.button(emoji='⬅️', style=discord.ButtonStyle.secondary, row=0)
@@ -2215,7 +2215,7 @@ async def generate_nft():
         "rarity": rarity,
         "value": value,
         "collection": collection,
-        "minted_time": datetime.utcnow().isoformat(),
+        "minted_time": datetime.now(timezone.utc).isoformat(),
         "description": f"A {rarity.lower()} {name.lower()} from the {collection} collection"
     }
 
@@ -4921,7 +4921,7 @@ async def portfolio(ctx):
 @tasks.loop(hours=24)
 async def apply_fd_interest():
     all_data = load_data()
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     for user_id, data in all_data.items():
         # FD interest: nothing to do, FDs are handled at creation/withdrawal now
         # This block is kept for compatibility and future logic if needed
