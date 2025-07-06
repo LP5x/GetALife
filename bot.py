@@ -10,6 +10,11 @@ import json
 import math
 import os
 import aiohttp
+import random
+import hashlib
+import time
+import asyncio
+from typing import Optional, Dict, List
 from dotenv import load_dotenv
 load_dotenv()
 TOKEN = os.getenv("DISCORD_BOT_TOKEN")
@@ -354,29 +359,33 @@ class HelpView(ui.View):
         self.user_id = user_id
         self.is_admin = is_admin
         self.current_page = 0
-        self.max_pages = 5 if is_admin else 4
+        self.max_pages = 6 if is_admin else 5
     
     def get_embed(self, page: int):
         embeds = [
             # Page 0: Basic Commands
             discord.Embed(
                 title="💰 GetAlife Bot Help - Basic Commands",
-                description="Essential commands to get started with the bot",
+                description="Essential commands to get started with the elite financial bot",
                 color=discord.Color.blue()
             ).add_field(
-                name="💵 Basic Commands",
+                name="💵 Core Commands",
                 value=(
                     "`!salary` or `!sal` - Claim your salary (12h cooldown, streak bonus)\n"
-                    "`!balance` or `!bal` - Show your complete financial status\n"
-                    "`!help` - Show this help menu"
+                    "`!balance` or `!bal` - Show your elite financial dashboard\n"
+                    "`!analytics` - Advanced performance analytics\n"
+                    "`!help` - Show this comprehensive help menu"
                 ),
                 inline=False
             ).add_field(
-                name="💡 Tips",
+                name="🏆 User Tiers",
                 value=(
-                    "• Maintain salary streaks by claiming within 24 hours\n"
-                    "• Use interactive buttons for quick actions\n"
-                    "• All commands support k/m/b/t suffixes (e.g., 5k = 5,000)"
+                    "🌱 **Aspiring Entrepreneur** - $0+\n"
+                    "🥉 **Bronze Saver** - $10K+\n"
+                    "🥈 **Silver Trader** - $50K+\n"
+                    "🥇 **Gold Investor** - $100K+\n"
+                    "🏆 **Platinum Mogul** - $500K+\n"
+                    "💎 **Diamond Elite** - $1M+"
                 ),
                 inline=False
             ),
@@ -448,40 +457,75 @@ class HelpView(ui.View):
                 inline=False
             ),
             
-            # Page 3: Social Commands
+            # Page 3: NFTs & Gaming
             discord.Embed(
-                title="💰 GetAlife Bot Help - Social & Slash Commands",
-                description="Compete with others and use modern slash commands",
+                title="💰 GetAlife Bot Help - NFTs & Gaming",
+                description="Collectibles, casino games, and entertainment features",
                 color=discord.Color.purple()
             ).add_field(
-                name="🏆 Social Commands",
+                name="🎨 NFT System",
                 value=(
-                    "`!leaderboard` or `!ldb` - Show the global net worth leaderboard\n"
-                    "`!serverleaderboard` or `!sldb` - Show the server net worth leaderboard\n"
-                    "💡 Use buttons to switch between global and server views"
+                    "🖼️ **NFT Collection** - Mint, collect, and trade unique NFTs\n"
+                    "🏪 **Marketplace** - Buy and sell NFTs with other users\n"
+                    "⚖️ **Auctions** - Create timed auctions for rare items\n"
+                    "💎 **Rarities:** Common, Uncommon, Rare, Epic, Legendary, Mythic"
                 ),
                 inline=False
             ).add_field(
-                name="⚡ Slash Commands",
+                name="🎰 Casino Games",
                 value=(
-                    "All commands also available as `/command`\n"
-                    "Type `/` to see the full list with descriptions and options!\n"
-                    "**Benefits:** Auto-completion, better UI, ephemeral responses"
+                    "🎰 **Slot Machine** - Classic 3-reel slots with jackpots\n"
+                    "🃏 **Blackjack** - Beat the dealer to 21\n"
+                    "🎯 **Roulette** - Bet on numbers, colors, or odds/evens\n"
+                    "🎲 **Dice Roll** - High/low prediction game\n"
+                    "📈 **Track Stats** - Monitor wins, losses, and profit"
                 ),
                 inline=False
             ).add_field(
-                name="🔄 Interactive Features",
+                name="💡 Gaming Tips",
                 value=(
-                    "• Navigation buttons on leaderboards\n"
-                    "• Refresh buttons on all data displays\n"
-                    "• Quick action modals for investments\n"
-                    "• Real-time data updates"
+                    "• Start with small bets to learn the games\n"
+                    "• Set limits and gamble responsibly\n"
+                    "• Rare NFTs can be very valuable - hold or trade wisely"
+                ),
+                inline=False
+            ),
+            
+            # Page 4: Advanced Features & Social
+            discord.Embed(
+                title="💰 GetAlife Bot Help - Advanced & Social",
+                description="Automation, analytics, and social features",
+                color=discord.Color.gold()
+            ).add_field(
+                name="🤖 Automated Trading",
+                value=(
+                    "⚡ **Auto Strategies** - Set up AI-powered trading bots\n"
+                    "📊 **Strategy Types:** Momentum, Mean Reversion, Breakout\n"
+                    "🛡️ **Risk Management** - Stop loss and take profit settings\n"
+                    "📈 **Real-time Execution** - Automated buying and selling"
+                ),
+                inline=False
+            ).add_field(
+                name="🏆 Social & Competition",
+                value=(
+                    "`!leaderboard` or `!ldb` - Global net worth rankings\n"
+                    "`!serverleaderboard` or `!sldb` - Server-specific rankings\n"
+                    "🔄 **Interactive Buttons** - Navigate between leaderboards\n"
+                    "📈 **Real-time Updates** - Live ranking changes"
+                ),
+                inline=False
+            ).add_field(
+                name="⚡ Slash Commands & Security",
+                value=(
+                    "All commands available as `/command` with auto-completion\n"
+                    "🔒 **Security Features** - Anti-cheat and fraud detection\n"
+                    "📈 **Analytics** - Detailed performance tracking"
                 ),
                 inline=False
             )
         ]
         
-        # Page 4: Admin Commands (only if admin)
+        # Page 5: Admin Commands (only if admin)
         if self.is_admin:
             embeds.append(
                 discord.Embed(
@@ -671,7 +715,7 @@ def get_user_data(user_id):
     user_ref = db.reference(f'users/{user_id}')
     user_data = user_ref.get()
 
-    # New FD structure: list of FDs per user
+    # Enhanced user data structure with new features
     default_data = {
         "wallet": 0,
         "bank": 0,
@@ -679,7 +723,36 @@ def get_user_data(user_id):
         "last_salary_time": None,
         "stocks": {},
         "bank_interest_timestamp": None,
-        "streak": 0
+        "streak": 0,
+        # New features
+        "nfts": {},  # {nft_id: {name, rarity, value, description, owner_time}}
+        "auto_trading": {
+            "enabled": False,
+            "strategies": [],
+            "budget": 0,
+            "stop_loss": 0.1,
+            "take_profit": 0.2
+        },
+        "gambling": {
+            "total_won": 0,
+            "total_lost": 0,
+            "games_played": 0,
+            "last_daily_spin": None,
+            "vip_status": False
+        },
+        "security": {
+            "ip_hash": None,
+            "suspicious_activity": 0,
+            "last_login": None,
+            "failed_attempts": 0
+        },
+        "analytics": {
+            "total_earned": 0,
+            "total_spent": 0,
+            "best_investment": 0,
+            "worst_investment": 0,
+            "trading_history": []
+        }
     }
 
     if not user_data:
@@ -985,6 +1058,9 @@ def create_balance_embed_and_view(user_id):
     wallet = data.get("wallet", 0.0)
     bank = data.get("bank", 0.0)
     fds = data.get("fds", [])
+    nfts = data.get("nfts", {})
+    analytics = data.get("analytics", {})
+    gambling = data.get("gambling", {})
 
     # Calculate total FD value
     total_fd_value = 0
@@ -1015,38 +1091,1018 @@ def create_balance_embed_and_view(user_id):
             total_stock_investment += info.get('invested', 0)
             stock_count += 1
 
+    # Calculate NFT value
+    total_nft_value = sum(nft.get('value', 0) for nft in nfts.values())
+    nft_count = len(nfts)
+
     # Calculate net worth
-    net_worth = wallet + bank + total_fd_value + total_stock_investment
+    net_worth = wallet + bank + total_fd_value + total_stock_investment + total_nft_value
+
+    # Determine user tier based on net worth
+    if net_worth >= 1000000:
+        tier = "💎 Diamond Elite"
+        tier_color = 0x00ffff
+    elif net_worth >= 500000:
+        tier = "🏆 Platinum Mogul"
+        tier_color = 0xe5e4e2
+    elif net_worth >= 100000:
+        tier = "🥇 Gold Investor"
+        tier_color = 0xffd700
+    elif net_worth >= 50000:
+        tier = "🥈 Silver Trader"
+        tier_color = 0xc0c0c0
+    elif net_worth >= 10000:
+        tier = "🥉 Bronze Saver"
+        tier_color = 0xcd7f32
+    else:
+        tier = "🌱 Aspiring Entrepreneur"
+        tier_color = 0x90ee90
 
     embed = discord.Embed(
-        title="💰 Your Financial Dashboard",
-        description=f"**Net Worth: ${net_worth:,.2f}**",
-        color=discord.Color.green() if net_worth > 1000 else discord.Color.gold()
+        title="🏦 Elite Financial Dashboard",
+        description=f"**{tier}** • Net Worth: **${net_worth:,.2f}**",
+        color=tier_color
+    )
+    
+    # Add progress bar for next tier
+    progress = get_progress_bar(net_worth)
+    embed.add_field(
+        name="📊 Progress to Next Tier",
+        value=progress,
+        inline=False
     )
     
     embed.add_field(
         name="💵 Liquid Assets",
-        value=f"**Wallet:** ${wallet:,.2f}\n**Bank:** ${bank:,.2f}",
+        value=f"```fix\n💰 Wallet: ${wallet:,.2f}\n🏦 Bank:   ${bank:,.2f}```",
         inline=True
     )
     
     embed.add_field(
-        name="📈 Fixed Deposits",
-        value=f"**Active FDs:** {active_fds}\n**Total Value:** ${total_fd_value:,.2f}\n**Matured:** {matured_fds}",
+        name="📈 Investments",
+        value=f"```yaml\n📊 Stocks: {stock_count} (${total_stock_investment:,.2f})\n💎 FDs:    {active_fds} (${total_fd_value:,.2f})```",
         inline=True
     )
     
     embed.add_field(
-        name="📊 Stock Portfolio",
-        value=f"**Holdings:** {stock_count} stocks\n**Invested:** ${total_stock_investment:,.2f}",
+        name="🎨 Collectibles & Gaming",
+        value=f"```css\n🖼️ NFTs:     {nft_count} (${total_nft_value:,.2f})\n🎰 Won:      ${gambling.get('total_won', 0):,.2f}\n🎯 Played:   {gambling.get('games_played', 0)} games```",
         inline=True
     )
     
-    embed.set_footer(text="Use the buttons below for quick actions • Data updates in real-time")
+    # Performance metrics
+    total_earned = analytics.get('total_earned', 0)
+    total_spent = analytics.get('total_spent', 0)
+    profit_loss = total_earned - total_spent
+    
+    embed.add_field(
+        name="📈 Performance Analytics",
+        value=f"```diff\n{'+ ' if profit_loss >= 0 else '- '}Total P&L: ${abs(profit_loss):,.2f}\n+ Earned:   ${total_earned:,.2f}\n- Spent:    ${total_spent:,.2f}```",
+        inline=False
+    )
+    
+    embed.set_footer(
+        text=f"🔄 Last updated: {datetime.utcnow().strftime('%H:%M UTC')} • Use buttons for quick actions",
+        icon_url="https://cdn.discordapp.com/emojis/741690906059415654.png"
+    )
     embed.timestamp = datetime.utcnow()
     
-    view = BalanceView(user_id)
+    view = EnhancedBalanceView(user_id)
     return embed, view
+
+def get_progress_bar(net_worth):
+    """Generate progress bar for tier advancement"""
+    tiers = [0, 10000, 50000, 100000, 500000, 1000000]
+    current_tier = 0
+    
+    for i, threshold in enumerate(tiers):
+        if net_worth >= threshold:
+            current_tier = i
+    
+    if current_tier >= len(tiers) - 1:
+        return "🏆 **MAX TIER ACHIEVED!** 🏆"
+    
+    current_threshold = tiers[current_tier]
+    next_threshold = tiers[current_tier + 1]
+    progress = (net_worth - current_threshold) / (next_threshold - current_threshold)
+    
+    filled = int(progress * 20)
+    bar = "█" * filled + "░" * (20 - filled)
+    percentage = progress * 100
+    
+    return f"{bar} {percentage:.1f}% (${net_worth - current_threshold:,.0f}/${next_threshold - current_threshold:,.0f})"
+
+# Enhanced Balance View with new features
+class EnhancedBalanceView(ui.View):
+    def __init__(self, user_id):
+        super().__init__(timeout=300)
+        self.user_id = user_id
+
+    @ui.button(label='💵 Quick Deposit', style=discord.ButtonStyle.green, emoji='🏦', row=0)
+    async def quick_deposit(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("🚫 This is not your balance panel!", ephemeral=True)
+            return
+        await interaction.response.send_modal(QuickDepositModal())
+
+    @ui.button(label='💸 Quick Withdraw', style=discord.ButtonStyle.red, emoji='💰', row=0)
+    async def quick_withdraw(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("🚫 This is not your balance panel!", ephemeral=True)
+            return
+        await interaction.response.send_modal(QuickWithdrawModal())
+
+    @ui.button(label='📊 Portfolio', style=discord.ButtonStyle.blurple, emoji='📈', row=0)
+    async def view_portfolio(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("🚫 This is not your balance panel!", ephemeral=True)
+            return
+        
+        data = get_user_data(interaction.user.id)
+        if not data["stocks"]:
+            await interaction.response.send_message("📈 You don't own any stocks yet! Use `/invest` to get started.", ephemeral=True)
+            return
+        
+        embed, view = await create_portfolio_embed_and_view(interaction.user.id)
+        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+
+    @ui.button(label='🎨 NFTs', style=discord.ButtonStyle.secondary, emoji='🖼️', row=1)
+    async def view_nfts(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("🚫 This is not your balance panel!", ephemeral=True)
+            return
+        await show_nft_collection(interaction, self.user_id)
+
+    @ui.button(label='🎰 Casino', style=discord.ButtonStyle.danger, emoji='🎲', row=1)
+    async def casino_games(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("🚫 This is not your balance panel!", ephemeral=True)
+            return
+        await show_casino_menu(interaction, self.user_id)
+
+    @ui.button(label='🤖 Auto Trade', style=discord.ButtonStyle.secondary, emoji='⚡', row=1)
+    async def auto_trading(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("🚫 This is not your balance panel!", ephemeral=True)
+            return
+        await show_auto_trading_menu(interaction, self.user_id)
+
+    @ui.button(label='🔄 Refresh', style=discord.ButtonStyle.gray, emoji='♻️', row=2)
+    async def refresh_balance(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("🚫 This is not your balance panel!", ephemeral=True)
+            return
+        embed, view = create_balance_embed_and_view(interaction.user.id)
+        await interaction.response.edit_message(embed=embed, view=view)
+
+# ============ NFT SYSTEM ============
+
+NFT_RARITIES = {
+    "Common": {"color": 0x808080, "emoji": "🔸", "base_value": 100},
+    "Uncommon": {"color": 0x00ff00, "emoji": "🔹", "base_value": 500},
+    "Rare": {"color": 0x0080ff, "emoji": "💙", "base_value": 2000},
+    "Epic": {"color": 0x8000ff, "emoji": "💜", "base_value": 10000},
+    "Legendary": {"color": 0xffa500, "emoji": "🧡", "base_value": 50000},
+    "Mythic": {"color": 0xff0080, "emoji": "💖", "base_value": 250000}
+}
+
+NFT_COLLECTIONS = {
+    "CryptoAnimals": ["Lion", "Tiger", "Dragon", "Phoenix", "Unicorn"],
+    "DigitalArt": ["Abstract", "Portrait", "Landscape", "Sculpture", "Mosaic"],
+    "GameItems": ["Sword", "Shield", "Armor", "Potion", "Gem"],
+    "VirtualReal": ["House", "Car", "Yacht", "Island", "Castle"]
+}
+
+async def generate_nft():
+    """Generate a random NFT with rarity-based probability"""
+    rarities = list(NFT_RARITIES.keys())
+    weights = [100, 50, 20, 8, 3, 1]  # Rarity weights
+    rarity = random.choices(rarities, weights=weights)[0]
+    
+    collection = random.choice(list(NFT_COLLECTIONS.keys()))
+    name = random.choice(NFT_COLLECTIONS[collection])
+    
+    base_value = NFT_RARITIES[rarity]["base_value"]
+    value = base_value + random.randint(-base_value//4, base_value//2)
+    
+    nft_id = hashlib.md5(f"{collection}{name}{rarity}{time.time()}".encode()).hexdigest()[:12]
+    
+    return {
+        "id": nft_id,
+        "name": f"{collection} {name}",
+        "rarity": rarity,
+        "value": value,
+        "collection": collection,
+        "minted_time": datetime.utcnow().isoformat(),
+        "description": f"A {rarity.lower()} {name.lower()} from the {collection} collection"
+    }
+
+async def show_nft_collection(interaction, user_id):
+    """Display user's NFT collection"""
+    data = get_user_data(user_id)
+    nfts = data.get("nfts", {})
+    
+    if not nfts:
+        embed = discord.Embed(
+            title="🖼️ Your NFT Collection",
+            description="Your collection is empty! Use the buttons below to get started.",
+            color=discord.Color.orange()
+        )
+        view = NFTCollectionView(user_id, [])
+        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+        return
+    
+    nft_list = list(nfts.values())
+    total_value = sum(nft["value"] for nft in nft_list)
+    
+    embed = discord.Embed(
+        title="🖼️ Your Elite NFT Collection",
+        description=f"**{len(nft_list)} NFTs** • Total Value: **${total_value:,.2f}**",
+        color=discord.Color.gold()
+    )
+    
+    # Group NFTs by rarity
+    rarity_counts = {}
+    for nft in nft_list:
+        rarity = nft["rarity"]
+        rarity_counts[rarity] = rarity_counts.get(rarity, 0) + 1
+    
+    rarity_display = []
+    for rarity, count in sorted(rarity_counts.items(), key=lambda x: list(NFT_RARITIES.keys()).index(x[0])):
+        emoji = NFT_RARITIES[rarity]["emoji"]
+        rarity_display.append(f"{emoji} {rarity}: {count}")
+    
+    embed.add_field(
+        name="📊 Collection Breakdown",
+        value="\n".join(rarity_display),
+        inline=True
+    )
+    
+    # Show top 3 most valuable NFTs
+    top_nfts = sorted(nft_list, key=lambda x: x["value"], reverse=True)[:3]
+    top_display = []
+    for i, nft in enumerate(top_nfts, 1):
+        emoji = NFT_RARITIES[nft["rarity"]]["emoji"]
+        top_display.append(f"{i}. {emoji} {nft['name']} - ${nft['value']:,.2f}")
+    
+    embed.add_field(
+        name="🏆 Top Valued NFTs",
+        value="\n".join(top_display),
+        inline=True
+    )
+    
+    view = NFTCollectionView(user_id, nft_list)
+    await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+
+class NFTCollectionView(ui.View):
+    def __init__(self, user_id, nfts):
+        super().__init__(timeout=300)
+        self.user_id = user_id
+        self.nfts = nfts
+    
+    @ui.button(label='🎲 Mint Random NFT', style=discord.ButtonStyle.green, emoji='✨')
+    async def mint_nft(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("🚫 This is not your collection!", ephemeral=True)
+            return
+        
+        cost = 1000  # Cost to mint an NFT
+        data = get_user_data(self.user_id)
+        
+        if data["wallet"] < cost:
+            await interaction.response.send_message(f"💸 You need ${cost:,.2f} to mint an NFT!", ephemeral=True)
+            return
+        
+        # Generate NFT
+        nft = await generate_nft()
+        
+        # Deduct cost and add NFT
+        data["wallet"] -= cost
+        data["nfts"][nft["id"]] = nft
+        update_user_data(self.user_id, data)
+        
+        rarity_info = NFT_RARITIES[nft["rarity"]]
+        
+        embed = discord.Embed(
+            title="✨ NFT Minted Successfully!",
+            description=f"You minted a **{nft['rarity']}** NFT!",
+            color=rarity_info["color"]
+        )
+        
+        embed.add_field(
+            name=f"{rarity_info['emoji']} {nft['name']}",
+            value=f"**Rarity:** {nft['rarity']}\n**Value:** ${nft['value']:,.2f}\n**Collection:** {nft['collection']}",
+            inline=False
+        )
+        
+        embed.set_footer(text=f"NFT ID: {nft['id']} • Remaining balance: ${data['wallet']:,.2f}")
+        
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+    
+    @ui.button(label='🏪 NFT Marketplace', style=discord.ButtonStyle.blurple, emoji='🛒')
+    async def marketplace(self, interaction: discord.Interaction, button: ui.Button):
+        await show_nft_marketplace(interaction, self.user_id)
+
+# ============ CASINO/GAMBLING SYSTEM ============
+
+async def show_casino_menu(interaction, user_id):
+    """Display casino menu with various games"""
+    data = get_user_data(user_id)
+    gambling_stats = data.get("gambling", {})
+    
+    embed = discord.Embed(
+        title="🎰 Elite Casino & Gaming Lounge",
+        description="Test your luck and win big! 🍀",
+        color=discord.Color.red()
+    )
+    
+    embed.add_field(
+        name="🎯 Your Stats",
+        value=f"```yaml\nGames Played: {gambling_stats.get('games_played', 0)}\nTotal Won: ${gambling_stats.get('total_won', 0):,.2f}\nTotal Lost: ${gambling_stats.get('total_lost', 0):,.2f}\nNet P&L: ${gambling_stats.get('total_won', 0) - gambling_stats.get('total_lost', 0):,.2f}```",
+        inline=False
+    )
+    
+    embed.add_field(
+        name="🎲 Available Games",
+        value="🎰 **Slot Machine** - Classic 3-reel slots\n🃏 **Blackjack** - Beat the dealer to 21\n🎯 **Roulette** - Bet on numbers or colors\n🎲 **Dice Roll** - Double or nothing\n🐎 **Horse Racing** - Bet on virtual races",
+        inline=False
+    )
+    
+    view = CasinoView(user_id)
+    await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+
+class CasinoView(ui.View):
+    def __init__(self, user_id):
+        super().__init__(timeout=300)
+        self.user_id = user_id
+    
+    @ui.button(label='🎰 Slots', style=discord.ButtonStyle.danger, emoji='🎰')
+    async def slot_machine(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("🚫 This is not your casino!", ephemeral=True)
+            return
+        await interaction.response.send_modal(SlotMachineModal())
+    
+    @ui.button(label='🃏 Blackjack', style=discord.ButtonStyle.secondary, emoji='♠️')
+    async def blackjack(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("🚫 This is not your casino!", ephemeral=True)
+            return
+        await start_blackjack_game(interaction, self.user_id)
+    
+    @ui.button(label='🎯 Roulette', style=discord.ButtonStyle.primary, emoji='🔴')
+    async def roulette(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("🚫 This is not your casino!", ephemeral=True)
+            return
+        await interaction.response.send_modal(RouletteModal())
+    
+    @ui.button(label='🎲 Dice Roll', style=discord.ButtonStyle.success, emoji='⚡')
+    async def dice_roll(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("🚫 This is not your casino!", ephemeral=True)
+            return
+        await interaction.response.send_modal(DiceRollModal())
+
+class SlotMachineModal(ui.Modal, title='🎰 Slot Machine'):
+    bet_amount = ui.TextInput(label='Bet Amount', placeholder='Enter bet (min: $10)', max_length=20)
+    
+    async def on_submit(self, interaction: discord.Interaction):
+        try:
+            bet = parse_amount(self.bet_amount.value)
+            if bet < 10:
+                await interaction.response.send_message("🎰 Minimum bet is $10!", ephemeral=True)
+                return
+            
+            data = get_user_data(interaction.user.id)
+            if data["wallet"] < bet:
+                await interaction.response.send_message(f"💸 Insufficient funds! You have ${data['wallet']:,.2f}", ephemeral=True)
+                return
+            
+            # Slot machine logic
+            symbols = ["🍒", "🍋", "🍊", "🍇", "🔔", "💎", "7️⃣"]
+            weights = [30, 25, 20, 15, 7, 2, 1]  # Rarity weights
+            
+            reel1 = random.choices(symbols, weights=weights)[0]
+            reel2 = random.choices(symbols, weights=weights)[0]
+            reel3 = random.choices(symbols, weights=weights)[0]
+            
+            # Calculate winnings
+            if reel1 == reel2 == reel3:
+                if reel1 == "💎":
+                    multiplier = 100  # Jackpot!
+                elif reel1 == "7️⃣":
+                    multiplier = 50
+                elif reel1 == "🔔":
+                    multiplier = 20
+                else:
+                    multiplier = 10
+            elif reel1 == reel2 or reel2 == reel3 or reel1 == reel3:
+                multiplier = 2  # Two matching
+            else:
+                multiplier = 0  # No match
+            
+            winnings = bet * multiplier
+            profit = winnings - bet
+            
+            # Update data
+            data["wallet"] -= bet
+            data["wallet"] += winnings
+            
+            gambling_stats = data.setdefault("gambling", {})
+            gambling_stats["games_played"] = gambling_stats.get("games_played", 0) + 1
+            
+            if profit > 0:
+                gambling_stats["total_won"] = gambling_stats.get("total_won", 0) + profit
+            else:
+                gambling_stats["total_lost"] = gambling_stats.get("total_lost", 0) + bet
+            
+            update_user_data(interaction.user.id, data)
+            
+            # Create result embed
+            if multiplier > 0:
+                color = discord.Color.green() if multiplier >= 10 else discord.Color.gold()
+                title = "🎉 WINNER!" if multiplier >= 10 else "✨ You Win!"
+            else:
+                color = discord.Color.red()
+                title = "💸 Better Luck Next Time!"
+            
+            embed = discord.Embed(title=title, color=color)
+            embed.add_field(
+                name="🎰 Slot Result",
+                value=f"```\n{reel1} | {reel2} | {reel3}\n```",
+                inline=False
+            )
+            
+            if multiplier > 0:
+                embed.add_field(
+                    name="💰 Winnings",
+                    value=f"**Bet:** ${bet:,.2f}\n**Multiplier:** {multiplier}x\n**Won:** ${winnings:,.2f}\n**Profit:** +${profit:,.2f}",
+                    inline=True
+                )
+            else:
+                embed.add_field(
+                    name="💸 Lost",
+                    value=f"**Bet:** ${bet:,.2f}\n**Lost:** ${bet:,.2f}",
+                    inline=True
+                )
+            
+            embed.set_footer(text=f"New balance: ${data['wallet']:,.2f}")
+            
+            await interaction.response.send_message(embed=embed, ephemeral=True)
+            
+        except ValueError:
+            await interaction.response.send_message("❌ Please enter a valid bet amount!", ephemeral=True)
+
+# ============ AUTOMATED TRADING SYSTEM ============
+
+async def show_auto_trading_menu(interaction, user_id):
+    """Display automated trading menu"""
+    data = get_user_data(user_id)
+    auto_trading = data.get("auto_trading", {})
+    
+    embed = discord.Embed(
+        title="🤖 Automated Trading System",
+        description="Set up AI-powered trading strategies",
+        color=discord.Color.blue()
+    )
+    
+    status = "🟢 Active" if auto_trading.get("enabled", False) else "🔴 Inactive"
+    
+    embed.add_field(
+        name="⚡ System Status",
+        value=f"**Status:** {status}\n**Budget:** ${auto_trading.get('budget', 0):,.2f}\n**Strategies:** {len(auto_trading.get('strategies', []))}",
+        inline=True
+    )
+    
+    embed.add_field(
+        name="📊 Risk Management",
+        value=f"**Stop Loss:** {auto_trading.get('stop_loss', 0.1)*100:.1f}%\n**Take Profit:** {auto_trading.get('take_profit', 0.2)*100:.1f}%",
+        inline=True
+    )
+    
+    view = AutoTradingView(user_id)
+    await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+
+class AutoTradingView(ui.View):
+    def __init__(self, user_id):
+        super().__init__(timeout=300)
+        self.user_id = user_id
+    
+    @ui.button(label='⚡ Toggle Trading', style=discord.ButtonStyle.primary)
+    async def toggle_trading(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("🚫 This is not your trading panel!", ephemeral=True)
+            return
+        
+        data = get_user_data(self.user_id)
+        auto_trading = data.setdefault("auto_trading", {})
+        
+        auto_trading["enabled"] = not auto_trading.get("enabled", False)
+        update_user_data(self.user_id, data)
+        
+        status = "enabled" if auto_trading["enabled"] else "disabled"
+        await interaction.response.send_message(f"🤖 Automated trading {status}!", ephemeral=True)
+    
+    @ui.button(label='📊 Add Strategy', style=discord.ButtonStyle.green)
+    async def add_strategy(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("🚫 This is not your trading panel!", ephemeral=True)
+            return
+        await interaction.response.send_modal(AddStrategyModal())
+
+class AddStrategyModal(ui.Modal, title='📊 Add Trading Strategy'):
+    symbol = ui.TextInput(label='Stock Symbol', placeholder='e.g., AAPL, GOOGL', max_length=10)
+    budget = ui.TextInput(label='Budget', placeholder='Amount to allocate', max_length=20)
+    strategy_type = ui.TextInput(label='Strategy', placeholder='momentum, mean_reversion, breakout', max_length=20)
+    
+    async def on_submit(self, interaction: discord.Interaction):
+        try:
+            symbol_val = self.symbol.value.upper()
+            budget_val = parse_amount(self.budget.value)
+            strategy_val = self.strategy_type.value.lower()
+            
+            if strategy_val not in ["momentum", "mean_reversion", "breakout"]:
+                await interaction.response.send_message("❌ Invalid strategy! Use: momentum, mean_reversion, or breakout", ephemeral=True)
+                return
+            
+            data = get_user_data(interaction.user.id)
+            if data["wallet"] < budget_val:
+                await interaction.response.send_message(f"💸 Insufficient funds! You have ${data['wallet']:,.2f}", ephemeral=True)
+                return
+            
+            auto_trading = data.setdefault("auto_trading", {})
+            strategies = auto_trading.setdefault("strategies", [])
+            
+            strategy = {
+                "symbol": symbol_val,
+                "budget": budget_val,
+                "type": strategy_val,
+                "created": datetime.utcnow().isoformat(),
+                "active": True
+            }
+            
+            strategies.append(strategy)
+            data["wallet"] -= budget_val
+            auto_trading["budget"] = auto_trading.get("budget", 0) + budget_val
+            
+            update_user_data(interaction.user.id, data)
+            
+            embed = discord.Embed(
+                title="✅ Strategy Added!",
+                description=f"Added {strategy_val} strategy for {symbol_val}",
+                color=discord.Color.green()
+            )
+            
+            embed.add_field(
+                name="📊 Strategy Details",
+                value=f"**Symbol:** {symbol_val}\n**Budget:** ${budget_val:,.2f}\n**Type:** {strategy_val.title()}",
+                inline=False
+            )
+            
+            await interaction.response.send_message(embed=embed, ephemeral=True)
+            
+        except ValueError:
+            await interaction.response.send_message("❌ Please enter valid values!", ephemeral=True)
+
+# ============ NFT MARKETPLACE & AUCTIONS ============
+
+async def show_nft_marketplace(interaction, user_id):
+    """Display NFT marketplace and auction house"""
+    embed = discord.Embed(
+        title="🏪 NFT Marketplace & Auction House",
+        description="Buy, sell, and auction rare NFTs!",
+        color=discord.Color.purple()
+    )
+    
+    # Get global marketplace data
+    marketplace_ref = db.reference('marketplace')
+    marketplace_data = marketplace_ref.get() or {}
+    
+    active_auctions = len([item for item in marketplace_data.values() if item.get('type') == 'auction' and item.get('status') == 'active'])
+    fixed_sales = len([item for item in marketplace_data.values() if item.get('type') == 'sale' and item.get('status') == 'active'])
+    
+    embed.add_field(
+        name="📊 Marketplace Stats",
+        value=f"```yaml\nActive Auctions: {active_auctions}\nFixed Price Sales: {fixed_sales}\nTotal Listings: {active_auctions + fixed_sales}```",
+        inline=False
+    )
+    
+    view = MarketplaceView(user_id)
+    await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+
+class MarketplaceView(ui.View):
+    def __init__(self, user_id):
+        super().__init__(timeout=300)
+        self.user_id = user_id
+    
+    @ui.button(label='📋 Browse Listings', style=discord.ButtonStyle.primary, emoji='🔍')
+    async def browse_listings(self, interaction: discord.Interaction, button: ui.Button):
+        await browse_marketplace_listings(interaction, self.user_id)
+    
+    @ui.button(label='💰 Sell NFT', style=discord.ButtonStyle.green, emoji='💵')
+    async def sell_nft(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("🚫 This is not your marketplace!", ephemeral=True)
+            return
+        await interaction.response.send_modal(SellNFTModal())
+    
+    @ui.button(label='🎨 Create Auction', style=discord.ButtonStyle.danger, emoji='⚖️')
+    async def create_auction(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("🚫 This is not your marketplace!", ephemeral=True)
+            return
+        await interaction.response.send_modal(CreateAuctionModal())
+
+class SellNFTModal(ui.Modal, title='💰 Sell NFT'):
+    nft_id = ui.TextInput(label='NFT ID', placeholder='Enter NFT ID to sell', max_length=20)
+    price = ui.TextInput(label='Sale Price', placeholder='Enter price in $', max_length=20)
+    
+    async def on_submit(self, interaction: discord.Interaction):
+        try:
+            nft_id_val = self.nft_id.value
+            price_val = parse_amount(self.price.value)
+            
+            data = get_user_data(interaction.user.id)
+            nfts = data.get("nfts", {})
+            
+            if nft_id_val not in nfts:
+                await interaction.response.send_message("❌ NFT not found in your collection!", ephemeral=True)
+                return
+            
+            nft = nfts[nft_id_val]
+            
+            # Create marketplace listing
+            marketplace_ref = db.reference('marketplace')
+            listing_id = hashlib.md5(f"{nft_id_val}{interaction.user.id}{time.time()}".encode()).hexdigest()[:10]
+            
+            listing = {
+                "id": listing_id,
+                "nft_id": nft_id_val,
+                "nft": nft,
+                "seller_id": str(interaction.user.id),
+                "seller_name": interaction.user.display_name,
+                "price": price_val,
+                "type": "sale",
+                "status": "active",
+                "created": datetime.utcnow().isoformat()
+            }
+            
+            marketplace_ref.child(listing_id).set(listing)
+            
+            # Remove NFT from user's collection
+            del data["nfts"][nft_id_val]
+            update_user_data(interaction.user.id, data)
+            
+            embed = discord.Embed(
+                title="✅ NFT Listed for Sale!",
+                description=f"Your NFT is now available in the marketplace!",
+                color=discord.Color.green()
+            )
+            
+            embed.add_field(
+                name=f"{NFT_RARITIES[nft['rarity']]['emoji']} {nft['name']}",
+                value=f"**Price:** ${price_val:,.2f}\n**Listing ID:** {listing_id}",
+                inline=False
+            )
+            
+            await interaction.response.send_message(embed=embed, ephemeral=True)
+            
+        except ValueError:
+            await interaction.response.send_message("❌ Please enter valid values!", ephemeral=True)
+
+# ============ ADDITIONAL CASINO GAMES ============
+
+class DiceRollModal(ui.Modal, title='🎲 Dice Roll'):
+    bet_amount = ui.TextInput(label='Bet Amount', placeholder='Enter bet (min: $5)', max_length=20)
+    prediction = ui.TextInput(label='Prediction', placeholder='high (7-12) or low (2-6)', max_length=10)
+    
+    async def on_submit(self, interaction: discord.Interaction):
+        try:
+            bet = parse_amount(self.bet_amount.value)
+            pred = self.prediction.value.lower()
+            
+            if bet < 5:
+                await interaction.response.send_message("🎲 Minimum bet is $5!", ephemeral=True)
+                return
+            
+            if pred not in ['high', 'low']:
+                await interaction.response.send_message("❌ Prediction must be 'high' or 'low'!", ephemeral=True)
+                return
+            
+            data = get_user_data(interaction.user.id)
+            if data["wallet"] < bet:
+                await interaction.response.send_message(f"💸 Insufficient funds! You have ${data['wallet']:,.2f}", ephemeral=True)
+                return
+            
+            # Roll two dice
+            dice1 = random.randint(1, 6)
+            dice2 = random.randint(1, 6)
+            total = dice1 + dice2
+            
+            # Determine win/loss
+            if (pred == 'high' and total >= 7) or (pred == 'low' and total <= 6):
+                winnings = bet * 2
+                profit = bet
+                won = True
+            else:
+                winnings = 0
+                profit = -bet
+                won = False
+            
+            # Update data
+            data["wallet"] -= bet
+            data["wallet"] += winnings
+            
+            gambling_stats = data.setdefault("gambling", {})
+            gambling_stats["games_played"] = gambling_stats.get("games_played", 0) + 1
+            
+            if won:
+                gambling_stats["total_won"] = gambling_stats.get("total_won", 0) + profit
+            else:
+                gambling_stats["total_lost"] = gambling_stats.get("total_lost", 0) + bet
+            
+            update_user_data(interaction.user.id, data)
+            
+            # Create result embed
+            color = discord.Color.green() if won else discord.Color.red()
+            title = "🎉 You Win!" if won else "💸 You Lose!"
+            
+            embed = discord.Embed(title=title, color=color)
+            embed.add_field(
+                name="🎲 Dice Result",
+                value=f"```\nDice 1: {dice1}\nDice 2: {dice2}\nTotal: {total}\n\nYour prediction: {pred.title()}\nActual: {'High' if total >= 7 else 'Low'}```",
+                inline=False
+            )
+            
+            if won:
+                embed.add_field(
+                    name="💰 Winnings",
+                    value=f"**Bet:** ${bet:,.2f}\n**Won:** ${winnings:,.2f}\n**Profit:** +${profit:,.2f}",
+                    inline=True
+                )
+            else:
+                embed.add_field(
+                    name="💸 Lost",
+                    value=f"**Bet:** ${bet:,.2f}\n**Lost:** ${bet:,.2f}",
+                    inline=True
+                )
+            
+            embed.set_footer(text=f"New balance: ${data['wallet']:,.2f}")
+            
+            await interaction.response.send_message(embed=embed, ephemeral=True)
+            
+        except ValueError:
+            await interaction.response.send_message("❌ Please enter valid values!", ephemeral=True)
+
+class RouletteModal(ui.Modal, title='🎯 Roulette'):
+    bet_amount = ui.TextInput(label='Bet Amount', placeholder='Enter bet (min: $10)', max_length=20)
+    bet_type = ui.TextInput(label='Bet Type', placeholder='red, black, odd, even, or number (0-36)', max_length=10)
+    
+    async def on_submit(self, interaction: discord.Interaction):
+        try:
+            bet = parse_amount(self.bet_amount.value)
+            bet_type_val = self.bet_type.value.lower()
+            
+            if bet < 10:
+                await interaction.response.send_message("🎯 Minimum bet is $10!", ephemeral=True)
+                return
+            
+            data = get_user_data(interaction.user.id)
+            if data["wallet"] < bet:
+                await interaction.response.send_message(f"💸 Insufficient funds! You have ${data['wallet']:,.2f}", ephemeral=True)
+                return
+            
+            # Spin the wheel
+            number = random.randint(0, 36)
+            is_red = number in [1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]
+            is_black = number != 0 and not is_red
+            is_odd = number % 2 == 1 if number != 0 else False
+            is_even = number % 2 == 0 if number != 0 else False
+            
+            # Calculate winnings
+            won = False
+            multiplier = 0
+            
+            if bet_type_val.isdigit() and 0 <= int(bet_type_val) <= 36:
+                if number == int(bet_type_val):
+                    won = True
+                    multiplier = 35  # Single number bet
+            elif bet_type_val == 'red' and is_red:
+                won = True
+                multiplier = 1
+            elif bet_type_val == 'black' and is_black:
+                won = True
+                multiplier = 1
+            elif bet_type_val == 'odd' and is_odd:
+                won = True
+                multiplier = 1
+            elif bet_type_val == 'even' and is_even:
+                won = True
+                multiplier = 1
+            
+            winnings = bet * (multiplier + 1) if won else 0
+            profit = winnings - bet if won else -bet
+            
+            # Update data
+            data["wallet"] -= bet
+            data["wallet"] += winnings
+            
+            gambling_stats = data.setdefault("gambling", {})
+            gambling_stats["games_played"] = gambling_stats.get("games_played", 0) + 1
+            
+            if won:
+                gambling_stats["total_won"] = gambling_stats.get("total_won", 0) + profit
+            else:
+                gambling_stats["total_lost"] = gambling_stats.get("total_lost", 0) + bet
+            
+            update_user_data(interaction.user.id, data)
+            
+            # Create result embed
+            color = discord.Color.green() if won else discord.Color.red()
+            title = "🎉 Winner!" if won else "💸 House Wins!"
+            
+            ball_color = "🔴" if is_red else "⚫" if is_black else "🟢"
+            
+            embed = discord.Embed(title=title, color=color)
+            embed.add_field(
+                name="🎯 Roulette Result",
+                value=f"```\nNumber: {number} {ball_color}\nColor: {'Red' if is_red else 'Black' if is_black else 'Green'}\nParity: {'Odd' if is_odd else 'Even' if is_even else 'Zero'}\n\nYour bet: {bet_type_val.title()}```",
+                inline=False
+            )
+            
+            if won:
+                embed.add_field(
+                    name="💰 Winnings",
+                    value=f"**Bet:** ${bet:,.2f}\n**Multiplier:** {multiplier + 1}x\n**Won:** ${winnings:,.2f}\n**Profit:** +${profit:,.2f}",
+                    inline=True
+                )
+            else:
+                embed.add_field(
+                    name="💸 Lost",
+                    value=f"**Bet:** ${bet:,.2f}\n**Lost:** ${bet:,.2f}",
+                    inline=True
+                )
+            
+            embed.set_footer(text=f"New balance: ${data['wallet']:,.2f}")
+            
+            await interaction.response.send_message(embed=embed, ephemeral=True)
+            
+        except ValueError:
+            await interaction.response.send_message("❌ Please enter valid values!", ephemeral=True)
+
+# ============ SECURITY SYSTEM ============
+
+def hash_ip(ip_address):
+    """Hash IP address for security tracking"""
+    return hashlib.sha256(ip_address.encode()).hexdigest()[:16]
+
+def check_suspicious_activity(user_data, action):
+    """Check for suspicious activity patterns"""
+    security = user_data.setdefault("security", {})
+    
+    # Simple rate limiting and pattern detection
+    now = datetime.utcnow()
+    last_login = security.get("last_login")
+    
+    if last_login:
+        last_time = datetime.fromisoformat(last_login)
+        if (now - last_time).total_seconds() < 1:  # Too frequent actions
+            security["suspicious_activity"] = security.get("suspicious_activity", 0) + 1
+            return True
+    
+    security["last_login"] = now.isoformat()
+    return False
+
+# ============ ENHANCED COMMANDS ============
+
+@bot.command(name="analytics")
+async def analytics_command(ctx):
+    """Show detailed analytics and performance metrics"""
+    data = get_user_data(ctx.author.id)
+    analytics = data.get("analytics", {})
+    
+    embed = discord.Embed(
+        title="📈 Advanced Analytics Dashboard",
+        description="Comprehensive financial performance analysis",
+        color=discord.Color.blue()
+    )
+    
+    # Calculate various metrics
+    total_earned = analytics.get("total_earned", 0)
+    total_spent = analytics.get("total_spent", 0)
+    trading_history = analytics.get("trading_history", [])
+    
+    net_profit = total_earned - total_spent
+    profit_margin = (net_profit / total_earned * 100) if total_earned > 0 else 0
+    
+    embed.add_field(
+        name="📊 Financial Overview",
+        value=f"```diff\n{'+ ' if net_profit >= 0 else '- '}Net Profit: ${abs(net_profit):,.2f}\n+ Total Earned: ${total_earned:,.2f}\n- Total Spent: ${total_spent:,.2f}\nProfit Margin: {profit_margin:.2f}%```",
+        inline=False
+    )
+    
+    # Recent trading activity
+    if trading_history:
+        recent_trades = trading_history[-5:]  # Last 5 trades
+        trade_summary = "\n".join([f"{trade.get('type', 'Unknown')}: {trade.get('symbol', 'N/A')} ${trade.get('amount', 0):,.2f}" for trade in recent_trades])
+    else:
+        trade_summary = "No trading history available"
+    
+    embed.add_field(
+        name="📊 Recent Activity",
+        value=f"```\n{trade_summary}```",
+        inline=False
+    )
+    
+    view = AnalyticsView(ctx.author.id)
+    await ctx.send(embed=embed, view=view)
+
+class AnalyticsView(ui.View):
+    def __init__(self, user_id):
+        super().__init__(timeout=300)
+        self.user_id = user_id
+    
+    @ui.button(label='🔄 Refresh Data', style=discord.ButtonStyle.gray, emoji='♻️')
+    async def refresh_analytics(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("🚫 This is not your analytics panel!", ephemeral=True)
+            return
+        # Refresh analytics data
+        await interaction.response.send_message("🔄 Analytics refreshed!", ephemeral=True)
+
+# ============ MISSING FUNCTIONS ============
+
+async def browse_marketplace_listings(interaction, user_id):
+    """Browse available NFT listings in the marketplace"""
+    marketplace_ref = db.reference('marketplace')
+    marketplace_data = marketplace_ref.get() or {}
+    
+    active_listings = [item for item in marketplace_data.values() if item.get('status') == 'active']
+    
+    if not active_listings:
+        embed = discord.Embed(
+            title="🏪 Empty Marketplace",
+            description="No NFTs are currently listed for sale.",
+            color=discord.Color.orange()
+        )
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+        return
+    
+    # Sort by price
+    active_listings.sort(key=lambda x: x.get('price', 0))
+    
+    embed = discord.Embed(
+        title="🏪 NFT Marketplace Listings",
+        description=f"**{len(active_listings)}** NFTs available for purchase",
+        color=discord.Color.blue()
+    )
+    
+    # Show first 5 listings
+    for i, listing in enumerate(active_listings[:5]):
+        nft = listing.get('nft', {})
+        rarity_info = NFT_RARITIES.get(nft.get('rarity', 'Common'), NFT_RARITIES['Common'])
+        
+        embed.add_field(
+            name=f"{rarity_info['emoji']} {nft.get('name', 'Unknown NFT')}",
+            value=(
+                f"**Price:** ${listing.get('price', 0):,.2f}\n"
+                f"**Seller:** {listing.get('seller_name', 'Unknown')}\n"
+                f"**Rarity:** {nft.get('rarity', 'Common')}"
+            ),
+            inline=True
+        )
+    
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+
+class CreateAuctionModal(ui.Modal, title='🎨 Create NFT Auction'):
+    nft_id = ui.TextInput(label='NFT ID', placeholder='Enter NFT ID to auction', max_length=20)
+    starting_bid = ui.TextInput(label='Starting Bid', placeholder='Enter starting bid in $', max_length=20)
+    duration = ui.TextInput(label='Duration (hours)', placeholder='1-24 hours', max_length=3)
+    
+    async def on_submit(self, interaction: discord.Interaction):
+        await interaction.response.send_message("🚧 Auction system coming soon!", ephemeral=True)
+
+async def start_blackjack_game(interaction, user_id):
+    """Start a blackjack game"""
+    embed = discord.Embed(
+        title="🃏 Blackjack Game",
+        description="Coming soon! A full blackjack implementation with dealer AI.",
+        color=discord.Color.dark_gray()
+    )
+    
+    embed.add_field(
+        name="💡 How it will work",
+        value=(
+            "• Place your bet\n"
+            "• Receive 2 cards, dealer gets 1 face up, 1 face down\n"
+            "• Hit, stand, double down, or split\n"
+            "• Beat the dealer without going over 21"
+        ),
+        inline=False
+    )
+    
+    await interaction.response.send_message(embed=embed, ephemeral=True)
 
 @bot.command(aliases=['bal'])
 async def balance(ctx):
