@@ -54,8 +54,9 @@ try:
     from features.premium_economy import setup_premium_economy
     from missing_commands_fix import setup_missing_commands
     from additional_commands import setup_additional_commands
-    from complete_commands_fix import setup_complete_commands
     from command_fixes import setup_command_fixes
+    from complete_commands_fix import setup_complete_commands_fix
+    from leaderboard_achievement_fix import setup_leaderboard_achievement_fix
     from timezone_fix import get_utc_now, parse_datetime_safe, datetime_to_iso, calculate_time_difference
     print("✅ All feature modules imported successfully")
 except ImportError as e:
@@ -286,6 +287,14 @@ async def on_ready():
                 print("✅ Command fixes applied")
             except Exception as e:
                 print(f"❌ Error applying command fixes: {e}")
+            
+            # Setup fixed leaderboard and achievement systems
+            try:
+                leaderboard_achievement_fixes = setup_leaderboard_achievement_fix(bot, get_user_data, update_user_data, db.reference())
+                print("✅ Fixed leaderboard and achievement systems loaded")
+            except Exception as e:
+                print(f"❌ Error loading leaderboard/achievement fixes: {e}")
+            
             
             # Sync slash commands
             print("Starting command sync...")
