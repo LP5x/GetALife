@@ -18,7 +18,8 @@ A discord bot ig
 - FEIN FEIN FEIN FEIN
 - it works somehow
 ### version 0.69.420-pre alpha
-- the original owner has contributed almost nothing, the collaborator did most the work
+- the original owner has contributed almost nothing, the collaborator did most the work --- edit: Lies , the original author implemented functionalities like global leaderboard, autodeploy and real time db.
+
 ### bot not available to be used in servers right now because it is in development and got a lot of bugs right now
 #### FE!N FE!N FE!N FE!N
 
