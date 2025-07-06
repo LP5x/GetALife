@@ -3724,6 +3724,441 @@ class AnalyticsView(ui.View):
         # Refresh analytics data
         await interaction.response.send_message("🔄 Analytics refreshed!", ephemeral=True)
 
+# ============ ENHANCED ACHIEVEMENT COMMANDS ============
+
+@bot.tree.command(name="my_achievements", description="View your detailed achievement progress and unlocked badges")
+async def my_achievements_detailed(interaction: discord.Interaction):
+    """Enhanced achievement viewing with detailed progress"""
+    try:
+        data = get_user_data(interaction.user.id)
+        user_achievements = data.get('achievements', {})
+        
+        # Calculate current stats for progress tracking
+        net_worth = data.get('wallet', 0) + data.get('bank', 0)
+        # Add FD value
+        for fd in data.get('fds', []):
+            if not fd.get('isWithdrawn', False):
+                net_worth += fd.get('amount', 0)
+        # Add stock value
+        for stock in data.get('stocks', {}).values():
+            net_worth += stock.get('invested', 0)
+        # Add NFT value
+        for nft in data.get('nfts', {}).values():
+            net_worth += nft.get('value', 0)
+        
+        streak = data.get('streak', 0)
+        total_trades = len(data.get('analytics', {}).get('trading_history', []))
+        gambling_stats = data.get('gambling', {})
+        nft_count = len(data.get('nfts', {}))
+        stock_count = len(data.get('stocks', {}))
+        
+        embed = discord.Embed(
+            title="🏆 Your Achievement Gallery",
+            description=f"**{interaction.user.display_name}'s Accomplishments**",
+            color=discord.Color.gold()
+        )
+        
+        # Current stats overview
+        embed.add_field(
+            name="📊 Current Stats",
+            value=(
+                f"💰 Net Worth: ${net_worth:,.2f}\n"
+                f"🔥 Salary Streak: {streak} days\n"
+                f"📈 Total Trades: {total_trades}\n"
+                f"🖼️ NFTs Owned: {nft_count}\n"
+                f"📊 Stocks Owned: {stock_count}"
+            ),
+            inline=True
+        )
+        
+        # Achievement progress
+        progress_text = []
+        
+        # Net worth achievements
+        if net_worth < 10000:
+            progress = (net_worth / 10000) * 100
+            progress_text.append(f"⭐ Rising Star: {progress:.1f}% (${net_worth:,.0f}/$10K)")
+        elif net_worth < 100000:
+            progress = (net_worth / 100000) * 100
+            progress_text.append(f"💎 Wealthy Investor: {progress:.1f}% (${net_worth:,.0f}/$100K)")
+        elif net_worth < 1000000:
+            progress = (net_worth / 1000000) * 100
+            progress_text.append(f"👑 Millionaire: {progress:.1f}% (${net_worth:,.0f}/$1M)")
+        
+        # Streak achievement
+        if streak < 30:
+            progress = (streak / 30) * 100
+            progress_text.append(f"🔥 Dedicated Worker: {progress:.1f}% ({streak}/30 days)")
+        
+        # Trading achievement
+        if total_trades < 50:
+            progress = (total_trades / 50) * 100
+            progress_text.append(f"📈 Active Trader: {progress:.1f}% ({total_trades}/50 trades)")
+        
+        # Portfolio diversification
+        if stock_count < 10:
+            progress = (stock_count / 10) * 100
+            progress_text.append(f"🎯 Diversification Master: {progress:.1f}% ({stock_count}/10 stocks)")
+        
+        # NFT collection
+        if nft_count < 25:
+            progress = (nft_count / 25) * 100
+            progress_text.append(f"🖼️ NFT Collector: {progress:.1f}% ({nft_count}/25 NFTs)")
+        
+        if progress_text:
+            embed.add_field(
+                name="🎯 Next Achievements",
+                value="\n".join(progress_text[:5]),
+                inline=True
+            )
+        
+        # Unlocked achievements
+        if user_achievements:
+            unlocked_text = []
+            achievement_emojis = {
+                'first_investment': '🌱',
+                'net_worth_10k': '⭐',
+                'net_worth_100k': '💎',
+                'net_worth_1m': '👑',
+                'trades_50': '📈',
+                'streak_30': '🔥',
+                'diversified_portfolio': '🎯',
+                'casino_high_roller': '🎰',
+                'nft_collector': '🖼️'
+            }
+            
+            # Sort by earned date
+            sorted_achievements = sorted(
+                user_achievements.items(),
+                key=lambda x: x[1].get('earned_at', ''),
+                reverse=True
+            )
+            
+            for achievement_id, achievement_data in sorted_achievements[:8]:
+                emoji = achievement_emojis.get(achievement_id, '🏆')
+                name = achievement_data.get('name', achievement_id.replace('_', ' ').title())
+                earned_date = achievement_data.get('earned_at', '')
+                if earned_date:
+                    try:
+                        date_obj = datetime.fromisoformat(earned_date)
+                        date_str = date_obj.strftime('%m/%d/%y')
+                    except:
+                        date_str = 'Recently'
+                else:
+                    date_str = 'Recently'
+                
+                unlocked_text.append(f"{emoji} **{name}** ({date_str})")
+            
+            embed.add_field(
+                name=f"🏅 Unlocked Achievements ({len(user_achievements)})",
+                value="\n".join(unlocked_text) if unlocked_text else "No achievements yet",
+                inline=False
+            )
+        else:
+            embed.add_field(
+                name="🚀 Get Started!",
+                value="Complete your first investment, claim salary, or play casino games to start earning achievements!",
+                inline=False
+            )
+        
+        # Achievement tips
+        embed.add_field(
+            name="💡 Achievement Tips",
+            value=(
+                "• Claim salary daily to build streaks\n"
+                "• Diversify your portfolio with different stocks\n"
+                "• Try casino games and NFT collecting\n"
+                "• Invest regularly to grow your net worth"
+            ),
+            inline=False
+        )
+        
+        embed.set_footer(text="Use /achievements for interactive achievement browser")
+        
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+        
+    except Exception as e:
+        await interaction.response.send_message("❌ Error loading your achievements!", ephemeral=True)
+
+@bot.command(name="my_achievements", aliases=["myach", "mybadges"])
+async def my_achievements_prefix(ctx):
+    """Prefix version of detailed achievements command"""
+    try:
+        data = get_user_data(ctx.author.id)
+        user_achievements = data.get('achievements', {})
+        
+        # Calculate stats
+        net_worth = data.get('wallet', 0) + data.get('bank', 0)
+        for fd in data.get('fds', []):
+            if not fd.get('isWithdrawn', False):
+                net_worth += fd.get('amount', 0)
+        for stock in data.get('stocks', {}).values():
+            net_worth += stock.get('invested', 0)
+        for nft in data.get('nfts', {}).values():
+            net_worth += nft.get('value', 0)
+        
+        embed = discord.Embed(
+            title="🏆 Your Achievements",
+            description=f"**{ctx.author.display_name}'s Progress**",
+            color=discord.Color.gold()
+        )
+        
+        if user_achievements:
+            achievement_list = []
+            for achievement_id, achievement_data in user_achievements.items():
+                name = achievement_data.get('name', achievement_id.replace('_', ' ').title())
+                achievement_list.append(f"🏆 {name}")
+            
+            embed.add_field(
+                name=f"Unlocked ({len(user_achievements)})",
+                value="\n".join(achievement_list[:10]) + ("\n...and more!" if len(achievement_list) > 10 else ""),
+                inline=False
+            )
+        else:
+            embed.add_field(
+                name="🚀 No Achievements Yet",
+                value="Start investing, claim salary, or try casino games to earn your first achievements!",
+                inline=False
+            )
+        
+        embed.add_field(
+            name="📊 Current Stats",
+            value=f"💰 Net Worth: ${net_worth:,.2f}\n🔥 Streak: {data.get('streak', 0)} days",
+            inline=True
+        )
+        
+        await ctx.send(embed=embed)
+        
+    except Exception as e:
+        await ctx.send("❌ Error loading achievements!")
+
+@bot.tree.command(name="achievement_info", description="Get detailed information about a specific achievement")
+@app_commands.describe(achievement="Name or ID of the achievement to view")
+async def achievement_info(interaction: discord.Interaction, achievement: str):
+    """Get detailed info about a specific achievement"""
+    try:
+        # Define achievement database
+        achievements_db = {
+            "first_investment": {
+                "name": "First Steps",
+                "description": "Make your first stock investment",
+                "emoji": "🌱",
+                "reward_coins": 1000,
+                "reward_gems": 10,
+                "category": "trading",
+                "rarity": "common",
+                "tip": "Use !invest or /invest to buy your first stock!"
+            },
+            "net_worth_10k": {
+                "name": "Rising Star",
+                "description": "Reach $10,000 net worth",
+                "emoji": "⭐",
+                "reward_coins": 2500,
+                "reward_gems": 25,
+                "category": "wealth",
+                "rarity": "uncommon",
+                "tip": "Combine wallet, bank, FDs, stocks, and NFTs to reach $10K total value"
+            },
+            "net_worth_100k": {
+                "name": "Wealthy Investor",
+                "description": "Reach $100,000 net worth",
+                "emoji": "💎",
+                "reward_coins": 10000,
+                "reward_gems": 100,
+                "category": "wealth",
+                "rarity": "rare",
+                "tip": "Focus on high-value investments and smart trading strategies"
+            },
+            "net_worth_1m": {
+                "name": "Millionaire",
+                "description": "Reach $1,000,000 net worth",
+                "emoji": "👑",
+                "reward_coins": 50000,
+                "reward_gems": 500,
+                "category": "wealth",
+                "rarity": "legendary",
+                "tip": "Master all aspects of the economy: stocks, FDs, NFTs, and automation"
+            },
+            "trades_50": {
+                "name": "Active Trader",
+                "description": "Complete 50 stock trades",
+                "emoji": "📈",
+                "reward_coins": 5000,
+                "reward_gems": 50,
+                "category": "trading",
+                "rarity": "uncommon",
+                "tip": "Buy and sell stocks frequently to rack up trade count"
+            },
+            "streak_30": {
+                "name": "Dedicated Worker",
+                "description": "Maintain 30-day salary streak",
+                "emoji": "🔥",
+                "reward_coins": 7500,
+                "reward_gems": 75,
+                "category": "consistency",
+                "rarity": "rare",
+                "tip": "Claim salary every day within 24 hours of your last claim"
+            },
+            "diversified_portfolio": {
+                "name": "Diversification Master",
+                "description": "Own stocks in 10 different companies",
+                "emoji": "🎯",
+                "reward_coins": 8000,
+                "reward_gems": 80,
+                "category": "strategy",
+                "rarity": "rare",
+                "tip": "Invest in AAPL, MSFT, GOOGL, TSLA, NVDA, AMZN, and more!"
+            },
+            "casino_high_roller": {
+                "name": "High Roller",
+                "description": "Bet $10,000+ in a single casino game",
+                "emoji": "🎰",
+                "reward_coins": 5000,
+                "reward_gems": 50,
+                "category": "gambling",
+                "rarity": "uncommon",
+                "tip": "Try slots, roulette, or blackjack with a big bet!"
+            },
+            "nft_collector": {
+                "name": "NFT Collector",
+                "description": "Own 25 NFTs",
+                "emoji": "🖼️",
+                "reward_coins": 12000,
+                "reward_gems": 120,
+                "category": "collecting",
+                "rarity": "epic",
+                "tip": "Use !nft_mint or open loot boxes to collect NFTs"
+            }
+        }
+        
+        # Find achievement by name or ID
+        found_achievement = None
+        found_id = None
+        
+        # Direct ID match
+        if achievement.lower() in achievements_db:
+            found_achievement = achievements_db[achievement.lower()]
+            found_id = achievement.lower()
+        else:
+            # Search by name
+            for ach_id, ach_data in achievements_db.items():
+                if achievement.lower() in ach_data['name'].lower():
+                    found_achievement = ach_data
+                    found_id = ach_id
+                    break
+        
+        if not found_achievement:
+            # Show available achievements
+            available = "\n".join([f"• {data['name']} ({ach_id})" for ach_id, data in achievements_db.items()])
+            await interaction.response.send_message(
+                f"❌ Achievement '{achievement}' not found!\n\n**Available achievements:**\n{available}",
+                ephemeral=True
+            )
+            return
+        
+        # Check if user has this achievement
+        user_data = get_user_data(interaction.user.id)
+        user_achievements = user_data.get('achievements', {})
+        has_achievement = found_id in user_achievements
+        
+        # Create detailed embed
+        rarity_colors = {
+            'common': discord.Color.light_grey(),
+            'uncommon': discord.Color.green(),
+            'rare': discord.Color.blue(),
+            'epic': discord.Color.purple(),
+            'legendary': discord.Color.gold()
+        }
+        
+        embed = discord.Embed(
+            title=f"{found_achievement['emoji']} {found_achievement['name']}",
+            description=found_achievement['description'],
+            color=rarity_colors.get(found_achievement['rarity'], discord.Color.gold())
+        )
+        
+        embed.add_field(
+            name="🏷️ Details",
+            value=(
+                f"**Category:** {found_achievement['category'].title()}\n"
+                f"**Rarity:** {found_achievement['rarity'].title()}\n"
+                f"**Status:** {'✅ Unlocked' if has_achievement else '🔒 Locked'}"
+            ),
+            inline=True
+        )
+        
+        embed.add_field(
+            name="🎁 Rewards",
+            value=(
+                f"💰 ${found_achievement['reward_coins']:,}\n"
+                f"💎 {found_achievement['reward_gems']} gems"
+            ),
+            inline=True
+        )
+        
+        embed.add_field(
+            name="💡 How to Unlock",
+            value=found_achievement['tip'],
+            inline=False
+        )
+        
+        if has_achievement:
+            earned_data = user_achievements[found_id]
+            earned_date = earned_data.get('earned_at', '')
+            if earned_date:
+                try:
+                    date_obj = datetime.fromisoformat(earned_date)
+                    date_str = date_obj.strftime('%B %d, %Y at %H:%M UTC')
+                    embed.add_field(
+                        name="🗓️ Earned On",
+                        value=date_str,
+                        inline=False
+                    )
+                except:
+                    pass
+        
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+        
+    except Exception as e:
+        await interaction.response.send_message("❌ Error loading achievement information!", ephemeral=True)
+
+@bot.command(name="achievement_info", aliases=["achinfo", "ach_info"])
+async def achievement_info_prefix(ctx, *, achievement_name=None):
+    """Prefix version - Get info about a specific achievement"""
+    if not achievement_name:
+        await ctx.send("❌ Usage: `!achievement_info <achievement_name>`\nExample: `!achievement_info first steps`")
+        return
+    
+    # Use the slash command logic (simplified)
+    try:
+        achievements_list = [
+            "first_investment (First Steps)",
+            "net_worth_10k (Rising Star)", 
+            "net_worth_100k (Wealthy Investor)",
+            "net_worth_1m (Millionaire)",
+            "trades_50 (Active Trader)",
+            "streak_30 (Dedicated Worker)",
+            "diversified_portfolio (Diversification Master)",
+            "casino_high_roller (High Roller)",
+            "nft_collector (NFT Collector)"
+        ]
+        
+        embed = discord.Embed(
+            title="🏆 Achievement Information",
+            description=f"Looking for: '{achievement_name}'\n\nUse `/achievement_info` for detailed info!",
+            color=discord.Color.gold()
+        )
+        
+        embed.add_field(
+            name="📋 Available Achievements",
+            value="\n".join([f"• {ach}" for ach in achievements_list]),
+            inline=False
+        )
+        
+        await ctx.send(embed=embed)
+        
+    except Exception as e:
+        await ctx.send("❌ Error loading achievement list!")
+
 # ============ MISSING FUNCTIONS ============
 
 async def browse_marketplace_listings(interaction, user_id):
