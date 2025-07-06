@@ -13,6 +13,56 @@ from typing import Dict, List, Optional
 import json
 import os
 
+# Helper function for parsing amounts
+def parse_amount_helper(amount_str):
+    """
+    Parse amount string with k, m, b, t suffixes.
+    Examples: "5k" -> 5000, "2.5m" -> 2500000, "1b" -> 1000000000
+    """
+    if isinstance(amount_str, (int, float)):
+        return float(amount_str)
+    
+    amount_str = str(amount_str).lower().strip()
+    
+    if not amount_str:
+        raise ValueError("Amount cannot be empty")
+    
+    amount_str = amount_str.replace(',', '')
+    
+    multipliers = {
+        'k': 1_000,
+        'm': 1_000_000, 
+        'b': 1_000_000_000,
+        't': 1_000_000_000_000
+    }
+    
+    if len(amount_str) > 1 and amount_str[-1] in multipliers:
+        suffix = amount_str[-1]
+        number_part = amount_str[:-1]
+        
+        if not number_part:
+            raise ValueError(f"Invalid amount format: {amount_str}")
+            
+        try:
+            base_amount = float(number_part)
+            if base_amount < 0:
+                raise ValueError("Amount cannot be negative")
+            return base_amount * multipliers[suffix]
+        except ValueError as e:
+            if "negative" in str(e):
+                raise e
+            raise ValueError(f"Invalid amount format: {amount_str}")
+    else:
+        try:
+            result = float(amount_str)
+            if result < 0:
+                raise ValueError("Amount cannot be negative")
+            return result
+        except ValueError as e:
+            if "negative" in str(e):
+                raise e
+            raise ValueError(f"Invalid amount format: {amount_str}")
+
 class BlackjackGame:
     """Complete Blackjack implementation with Discord UI"""
     
@@ -745,8 +795,7 @@ def setup_enhanced_games(bot, get_user_data_func, update_user_data_func, db_ref)
         
         try:
             # Parse amount with k/m/b/t support
-            from bot import parse_amount
-            bet_amount = parse_amount(amount)
+            bet_amount = parse_amount_helper(amount)
             
             if bet_amount < 50:
                 await ctx.send("🃏 Minimum bet for blackjack is $50!")
@@ -790,8 +839,7 @@ def setup_enhanced_games(bot, get_user_data_func, update_user_data_func, db_ref)
                     await ctx.send("❌ Please specify amount: `!lottery buy <amount>`")
                     return
                 
-                from bot import parse_amount
-                bet_amount = parse_amount(amount)
+                bet_amount = parse_amount_helper(amount)
                 
                 success, message = await lottery_system.buy_ticket(
                     ctx.author.id, bet_amount, get_user_data_func, update_user_data_func
