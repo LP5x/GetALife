@@ -200,7 +200,7 @@ async def send_global_leaderboard(ctx=None, interaction=None, show_buttons=False
 
 @bot.command(name="serverleaderboard", aliases=["sldb"])
 async def server_leaderboard(ctx):
-    await send_server_filtered_leaderboard(
+    await send_server_filtered_leaderboard( 
         guild=ctx.guild,
         send=ctx.send,
         show_buttons=True
@@ -787,7 +787,13 @@ async def stock_tracking_loop():
 # ============ AUTOMATED TRADING SYSTEM ============
 
 # Store price history for technical analysis
-PRICE_HISTORY = {}  # {symbol: [prices...]} - last 20 prices for analysis
+PRICE_HISTORY = {}  # {symbol: [prices...]} - last 50 prices for analysis
+
+# Store strategy performance data
+STRATEGY_PERFORMANCE = {}  # {user_id: {symbol: {strategy_type: performance_data}}}
+
+# Store backtesting results
+BACKTEST_RESULTS = {}  # {user_id: {strategy_id: backtest_data}}
 
 @tasks.loop(seconds=120)  # Run every 2 minutes for automated trading
 async def automated_trading_loop():
@@ -889,9 +895,9 @@ def update_price_history(symbol: str, price: float):
     
     PRICE_HISTORY[symbol].append(price)
     
-    # Keep only last 20 prices for analysis
-    if len(PRICE_HISTORY[symbol]) > 20:
-        PRICE_HISTORY[symbol] = PRICE_HISTORY[symbol][-20:]
+    # Keep only last 50 prices for analysis
+    if len(PRICE_HISTORY[symbol]) > 50:
+        PRICE_HISTORY[symbol] = PRICE_HISTORY[symbol][-50:]
 
 def calculate_simple_moving_average(symbol: str, periods: int = 5) -> float:
     """Calculate simple moving average"""
@@ -910,6 +916,128 @@ def calculate_price_momentum(symbol: str, periods: int = 3) -> float:
     past_price = history[-(periods + 1)]
     
     return ((current_price - past_price) / past_price) * 100 if past_price > 0 else 0
+
+def calculate_rsi(symbol: str, periods: int = 14) -> float:
+    """Calculate Relative Strength Index (RSI)"""
+    history = PRICE_HISTORY.get(symbol, [])
+    if len(history) < periods + 1:
+        return 50.0  # Neutral RSI if not enough data
+    
+    # Calculate price changes
+    changes = []
+    for i in range(1, len(history)):
+        changes.append(history[i] - history[i-1])
+    
+    # Separate gains and losses
+    gains = [change if change > 0 else 0 for change in changes[-periods:]]
+    losses = [-change if change < 0 else 0 for change in changes[-periods:]]
+    
+    # Calculate average gain and loss
+    avg_gain = sum(gains) / periods if gains else 0
+    avg_loss = sum(losses) / periods if losses else 0
+    
+    if avg_loss == 0:
+        return 100.0  # Prevent division by zero
+    
+    rs = avg_gain / avg_loss
+    rsi = 100 - (100 / (1 + rs))
+    
+    return rsi
+
+def calculate_macd(symbol: str, fast_period: int = 12, slow_period: int = 26, signal_period: int = 9) -> dict:
+    """Calculate MACD (Moving Average Convergence Divergence)"""
+    history = PRICE_HISTORY.get(symbol, [])
+    if len(history) < slow_period:
+        return {'macd': 0, 'signal': 0, 'histogram': 0}
+    
+    # Calculate EMAs
+    def calculate_ema(prices, period):
+        if len(prices) < period:
+            return []
+        
+        multiplier = 2 / (period + 1)
+        ema = [sum(prices[:period]) / period]  # First EMA is SMA
+        
+        for i in range(period, len(prices)):
+            ema.append((prices[i] * multiplier) + (ema[-1] * (1 - multiplier)))
+        
+        return ema
+    
+    fast_ema = calculate_ema(history, fast_period)
+    slow_ema = calculate_ema(history, slow_period)
+    
+    if not fast_ema or not slow_ema:
+        return {'macd': 0, 'signal': 0, 'histogram': 0}
+    
+    # Calculate MACD line
+    macd_line = []
+    min_length = min(len(fast_ema), len(slow_ema))
+    
+    for i in range(min_length):
+        macd_line.append(fast_ema[-(min_length-i)] - slow_ema[-(min_length-i)])
+    
+    # Calculate signal line (EMA of MACD)
+    signal_line = calculate_ema(macd_line, signal_period)
+    
+    if not signal_line:
+        return {'macd': macd_line[-1] if macd_line else 0, 'signal': 0, 'histogram': 0}
+    
+    # Calculate histogram
+    histogram = macd_line[-1] - signal_line[-1]
+    
+    return {
+        'macd': macd_line[-1] if macd_line else 0,
+        'signal': signal_line[-1] if signal_line else 0,
+        'histogram': histogram
+    }
+
+def calculate_bollinger_bands(symbol: str, periods: int = 20, std_dev: float = 2) -> dict:
+    """Calculate Bollinger Bands"""
+    history = PRICE_HISTORY.get(symbol, [])
+    if len(history) < periods:
+        return {'upper': 0, 'middle': 0, 'lower': 0, 'bandwidth': 0}
+    
+    # Calculate moving average (middle band)
+    recent_prices = history[-periods:]
+    middle_band = sum(recent_prices) / periods
+    
+    # Calculate standard deviation
+    variance = sum((price - middle_band) ** 2 for price in recent_prices) / periods
+    std_deviation = variance ** 0.5
+    
+    # Calculate upper and lower bands
+    upper_band = middle_band + (std_deviation * std_dev)
+    lower_band = middle_band - (std_deviation * std_dev)
+    
+    # Calculate bandwidth (normalized)
+    bandwidth = (upper_band - lower_band) / middle_band if middle_band > 0 else 0
+    
+    return {
+        'upper': upper_band,
+        'middle': middle_band,
+        'lower': lower_band,
+        'bandwidth': bandwidth
+    }
+
+def calculate_volatility(symbol: str, periods: int = 20) -> float:
+    """Calculate price volatility (standard deviation of returns)"""
+    history = PRICE_HISTORY.get(symbol, [])
+    if len(history) < periods + 1:
+        return 0.0
+    
+    # Calculate returns
+    returns = []
+    for i in range(1, len(history[-periods:])):
+        returns.append((history[i] - history[i-1]) / history[i-1])
+    
+    if not returns:
+        return 0.0
+    
+    # Calculate standard deviation of returns
+    mean_return = sum(returns) / len(returns)
+    variance = sum((r - mean_return) ** 2 for r in returns) / len(returns)
+    
+    return variance ** 0.5
 
 def detect_breakout(symbol: str, current_price: float) -> str:
     """Detect if price is breaking out of recent range"""
@@ -2061,6 +2189,49 @@ class AutoTradingView(ui.View):
             await interaction.response.send_message("🚫 This is not your trading panel!", ephemeral=True)
             return
         await interaction.response.send_modal(AddStrategyModal())
+    
+    @ui.button(label='⚙️ Risk Management', style=discord.ButtonStyle.secondary)
+    async def risk_management(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("🚫 This is not your trading panel!", ephemeral=True)
+            return
+        await interaction.response.send_modal(RiskManagementModal())
+
+class RiskManagementModal(ui.Modal, title='⚙️ Risk Management Settings'):
+    stop_loss = ui.TextInput(label='Stop Loss (%)', placeholder='e.g., 5 for 5%', max_length=10)
+    take_profit = ui.TextInput(label='Take Profit (%)', placeholder='e.g., 10 for 10%', max_length=10)
+    
+    async def on_submit(self, interaction: discord.Interaction):
+        try:
+            stop_loss_val = float(self.stop_loss.value)
+            take_profit_val = float(self.take_profit.value)
+            
+            # Validate ranges
+            if not (0 < stop_loss_val <= 100):
+                await interaction.response.send_message("❌ Stop loss must be between 0% and 100%!", ephemeral=True)
+                return
+            if not (0 < take_profit_val <= 100):
+                await interaction.response.send_message("❌ Take profit must be between 0% and 100%!", ephemeral=True)
+                return
+            
+            # Update user data
+            data = get_user_data(interaction.user.id)
+            auto_trading = data.setdefault("auto_trading", {})
+            auto_trading["stop_loss"] = stop_loss_val / 100  # Convert to fraction
+            auto_trading["take_profit"] = take_profit_val / 100  # Convert to fraction
+            update_user_data(interaction.user.id, data)
+            
+            await interaction.response.send_message(
+                f"✅ Risk management updated:\n" +
+                f"📉 Stop Loss: {stop_loss_val}%\n" +
+                f"📈 Take Profit: {take_profit_val}%", 
+                ephemeral=True
+            )
+            
+        except ValueError:
+            await interaction.response.send_message("❌ Please enter valid numbers for stop loss and take profit!", ephemeral=True)
+        except Exception as e:
+            await interaction.response.send_message(f"❌ Error updating risk management: {str(e)}", ephemeral=True)
 
 class AddStrategyModal(ui.Modal, title='📊 Add Trading Strategy'):
     symbol = ui.TextInput(label='Stock Symbol', placeholder='e.g., AAPL, GOOGL', max_length=10)
