@@ -5165,14 +5165,40 @@ async def on_ready():
     async def sync_and_start():
         # --- GLOBAL SLASH COMMAND SYNC FOR ALL GUILDS ---
         try:
-            await bot.tree.sync()
-            print("Synced slash commands globally to all guilds.")
+            print("Starting command sync...")
+            
+            # List all commands before sync
+            commands_before = [cmd.name for cmd in bot.tree.get_commands()]
+            print(f"Commands registered before sync: {commands_before}")
+            
+            # Sync commands globally
+            synced = await bot.tree.sync()
+            print(f"✅ Synced {len(synced)} slash commands globally to all guilds.")
+            
+            # List synced commands
+            command_names = [cmd.name for cmd in synced]
+            print(f"Synced commands: {command_names}")
+            
+            # Optional: For faster testing, uncomment the line below and replace YOUR_GUILD_ID with your test server ID
+            # await bot.tree.sync(guild=discord.Object(id=YOUR_GUILD_ID))
+            
         except Exception as e:
-            print(f"Global sync failed: {e}")
-        apply_fd_interest.start()
-        stock_tracking_loop.start()
-        automated_trading_loop.start()
-        print(f"Bot is ready. Logged in as {bot.user}")
+            print(f"❌ Global sync failed: {e}")
+            import traceback
+            traceback.print_exc()
+        
+        # Start background tasks
+        try:
+            apply_fd_interest.start()
+            stock_tracking_loop.start()
+            automated_trading_loop.start()
+            print("✅ Background tasks started successfully")
+        except Exception as e:
+            print(f"❌ Failed to start background tasks: {e}")
+        
+        print(f"🤖 Bot is ready. Logged in as {bot.user}")
+        print("📝 Note: Slash commands may take a few minutes to appear in Discord")
+    
     asyncio.create_task(sync_and_start())
 
 bot.run(TOKEN)
