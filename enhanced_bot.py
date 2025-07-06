@@ -54,6 +54,8 @@ try:
     from features.premium_economy import setup_premium_economy
     from missing_commands_fix import setup_missing_commands
     from additional_commands import setup_additional_commands
+    from complete_commands_fix import setup_complete_commands
+    from command_fixes import setup_command_fixes
     from timezone_fix import get_utc_now, parse_datetime_safe, datetime_to_iso, calculate_time_difference
     print("✅ All feature modules imported successfully")
 except ImportError as e:
@@ -270,6 +272,20 @@ async def on_ready():
                 print("✅ Additional commands loaded")
             except Exception as e:
                 print(f"❌ Error loading additional commands: {e}")
+            
+            # Setup complete commands fix
+            try:
+                complete_commands = setup_complete_commands(bot, get_user_data, update_user_data, db.reference())
+                print("✅ Complete commands fix loaded")
+            except Exception as e:
+                print(f"❌ Error loading complete commands fix: {e}")
+            
+            # Setup command fixes for existing broken commands
+            try:
+                command_fixes = setup_command_fixes(bot, get_user_data, update_user_data, db.reference())
+                print("✅ Command fixes applied")
+            except Exception as e:
+                print(f"❌ Error applying command fixes: {e}")
             
             # Sync slash commands
             print("Starting command sync...")
