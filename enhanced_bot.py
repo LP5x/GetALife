@@ -52,6 +52,8 @@ try:
     from features.stock_news import setup_stock_news_commands
     from features.enhanced_games import setup_enhanced_games
     from features.premium_economy import setup_premium_economy
+    from missing_commands_fix import setup_missing_commands
+    from additional_commands import setup_additional_commands
     print("✅ All feature modules imported successfully")
 except ImportError as e:
     print(f"❌ Error importing feature modules: {e}")
@@ -253,6 +255,20 @@ async def on_ready():
                 print("✅ Premium economy system loaded")
             except Exception as e:
                 print(f"❌ Error loading premium features: {e}")
+            
+            # Setup missing commands fix
+            try:
+                missing_commands = setup_missing_commands(bot, get_user_data, update_user_data, db.reference())
+                print("✅ Missing commands fix loaded")
+            except Exception as e:
+                print(f"❌ Error loading missing commands fix: {e}")
+            
+            # Setup additional commands
+            try:
+                additional_commands = setup_additional_commands(bot, get_user_data, update_user_data, db.reference())
+                print("✅ Additional commands loaded")
+            except Exception as e:
+                print(f"❌ Error loading additional commands: {e}")
             
             # Sync slash commands
             print("Starting command sync...")
