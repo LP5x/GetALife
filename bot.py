@@ -797,6 +797,104 @@ STRATEGY_PERFORMANCE = {}  # {user_id: {symbol: {strategy_type: performance_data
 # Store backtesting results
 BACKTEST_RESULTS = {}  # {user_id: {strategy_id: backtest_data}}
 
+# Advanced Technical Indicators
+def calculate_rsi(prices, period=14):
+    """Calculate RSI (Relative Strength Index)"""
+    if len(prices) < period + 1:
+        return None
+    
+    deltas = [prices[i] - prices[i-1] for i in range(1, len(prices))]
+    gains = [d if d > 0 else 0 for d in deltas]
+    losses = [-d if d < 0 else 0 for d in deltas]
+    
+    avg_gain = sum(gains[-period:]) / period
+    avg_loss = sum(losses[-period:]) / period
+    
+    if avg_loss == 0:
+        return 100
+    
+    rs = avg_gain / avg_loss
+    rsi = 100 - (100 / (1 + rs))
+    return rsi
+
+def calculate_macd(prices, fast_period=12, slow_period=26, signal_period=9):
+    """Calculate MACD (Moving Average Convergence Divergence)"""
+    if len(prices) < slow_period:
+        return None, None, None
+    
+    # Calculate EMAs
+    def ema(data, period):
+        alpha = 2 / (period + 1)
+        ema_values = [data[0]]
+        for i in range(1, len(data)):
+            ema_values.append(alpha * data[i] + (1 - alpha) * ema_values[-1])
+        return ema_values
+    
+    fast_ema = ema(prices, fast_period)
+    slow_ema = ema(prices, slow_period)
+    
+    # Calculate MACD line
+    macd_line = [fast_ema[i] - slow_ema[i] for i in range(len(fast_ema))]
+    
+    # Calculate signal line
+    signal_line = ema(macd_line, signal_period)
+    
+    # Calculate histogram
+    histogram = [macd_line[i] - signal_line[i] for i in range(len(signal_line))]
+    
+    return macd_line[-1], signal_line[-1], histogram[-1]
+
+def calculate_bollinger_bands(prices, period=20, std_dev=2):
+    """Calculate Bollinger Bands"""
+    if len(prices) < period:
+        return None, None, None
+    
+    # Calculate moving average
+    sma = sum(prices[-period:]) / period
+    
+    # Calculate standard deviation
+    variance = sum([(price - sma) ** 2 for price in prices[-period:]]) / period
+    std = variance ** 0.5
+    
+    upper_band = sma + (std_dev * std)
+    lower_band = sma - (std_dev * std)
+    
+    return upper_band, sma, lower_band
+
+def calculate_volatility(prices, period=20):
+    """Calculate price volatility (standard deviation of returns)"""
+    if len(prices) < period + 1:
+        return None
+    
+    # Calculate returns
+    returns = [(prices[i] - prices[i-1]) / prices[i-1] for i in range(1, len(prices))]
+    
+    # Calculate volatility
+    recent_returns = returns[-period:]
+    mean_return = sum(recent_returns) / len(recent_returns)
+    variance = sum([(r - mean_return) ** 2 for r in recent_returns]) / len(recent_returns)
+    volatility = variance ** 0.5
+    
+    return volatility
+
+def calculate_position_size(account_balance, risk_per_trade=0.02, volatility=0.02, price=100):
+    """Calculate optimal position size based on risk management"""
+    # Risk amount = account balance * risk percentage
+    risk_amount = account_balance * risk_per_trade
+    
+    # Position size = risk amount / (volatility * price)
+    # This ensures we don't risk more than the specified percentage
+    if volatility > 0:
+        position_size = risk_amount / (volatility * price)
+    else:
+        position_size = risk_amount / (0.02 * price)  # Default 2% volatility
+    
+    # Ensure position size doesn't exceed available balance
+    max_position_value = account_balance * 0.2  # Max 20% of account in single position
+    max_shares = max_position_value / price
+    
+    return min(position_size, max_shares)
+
 @tasks.loop(seconds=120)  # Run every 2 minutes for automated trading
 async def automated_trading_loop():
     """Main automated trading execution loop"""
@@ -890,7 +988,7 @@ async def fetch_market_data(symbol: str) -> dict:
         print(f"Error fetching market data for {symbol}: {e}")
     return {}
 
-def update_price_history(symbol: str, price: float):
+def update_price_history(symbol, price):
     """Update price history for technical analysis"""
     if symbol not in PRICE_HISTORY:
         PRICE_HISTORY[symbol] = []
