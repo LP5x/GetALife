@@ -1161,72 +1161,315 @@ def detect_breakout(symbol: str, current_price: float) -> str:
     return 'hold'
 
 async def momentum_strategy(symbol: str, current_price: float, market_data: dict) -> dict:
-    """Momentum trading strategy - follow the trend"""
+    """Enhanced momentum trading strategy using multiple technical indicators"""
+    # Calculate basic momentum
     momentum = calculate_price_momentum(symbol, 3)
     
-    # Strong upward momentum - buy signal
-    if momentum > 2.0:  # 2% increase over 3 periods
+    # Get advanced technical indicators
+    rsi = calculate_rsi(symbol)
+    macd = calculate_macd(symbol)
+    bollinger = calculate_bollinger_bands(symbol)
+    volatility = calculate_volatility(symbol)
+    sma_short = calculate_simple_moving_average(symbol, 10)
+    sma_long = calculate_simple_moving_average(symbol, 20)
+    
+    # Initialize scoring system
+    buy_signals = 0
+    sell_signals = 0
+    signal_strength = 0
+    reasons = []
+    
+    # Momentum analysis
+    if momentum > 2.0:
+        buy_signals += 2
+        signal_strength += momentum / 5.0
+        reasons.append(f'Strong upward momentum: {momentum:.2f}%')
+    elif momentum < -2.0:
+        sell_signals += 2
+        signal_strength += abs(momentum) / 5.0
+        reasons.append(f'Strong downward momentum: {momentum:.2f}%')
+    
+    # RSI analysis
+    if rsi > 0:
+        if rsi < 30:  # Oversold
+            buy_signals += 1
+            signal_strength += 0.3
+            reasons.append(f'RSI oversold: {rsi:.1f}')
+        elif rsi > 70:  # Overbought
+            sell_signals += 1
+            signal_strength += 0.3
+            reasons.append(f'RSI overbought: {rsi:.1f}')
+    
+    # MACD analysis
+    if macd['histogram'] > 0.5:
+        buy_signals += 1
+        signal_strength += 0.2
+        reasons.append('MACD bullish histogram')
+    elif macd['histogram'] < -0.5:
+        sell_signals += 1
+        signal_strength += 0.2
+        reasons.append('MACD bearish histogram')
+    
+    # Moving average crossover
+    if sma_short > 0 and sma_long > 0:
+        if sma_short > sma_long * 1.01:  # 1% above long MA
+            buy_signals += 1
+            signal_strength += 0.2
+            reasons.append('Short MA above long MA')
+        elif sma_short < sma_long * 0.99:  # 1% below long MA
+            sell_signals += 1
+            signal_strength += 0.2
+            reasons.append('Short MA below long MA')
+    
+    # Bollinger Bands analysis
+    if bollinger['lower'] > 0 and bollinger['upper'] > 0:
+        if current_price < bollinger['lower']:
+            buy_signals += 1
+            signal_strength += 0.3
+            reasons.append('Price below lower Bollinger Band')
+        elif current_price > bollinger['upper']:
+            sell_signals += 1
+            signal_strength += 0.3
+            reasons.append('Price above upper Bollinger Band')
+    
+    # Volatility filter - reduce signals in high volatility
+    if volatility > 0.05:  # 5% volatility threshold
+        signal_strength *= 0.7  # Reduce confidence in high volatility
+        reasons.append(f'High volatility: {volatility:.3f}')
+    
+    # Decision making
+    confidence = min(signal_strength, 1.0)
+    
+    if buy_signals > sell_signals and buy_signals >= 2:
         return {
             'action': 'buy',
-            'reason': f'Strong upward momentum: {momentum:.2f}%',
-            'confidence': min(momentum / 5.0, 1.0)  # Max confidence at 5% momentum
+            'reason': '; '.join(reasons),
+            'confidence': confidence
         }
-    
-    # Strong downward momentum - sell signal
-    elif momentum < -2.0:  # 2% decrease over 3 periods
+    elif sell_signals > buy_signals and sell_signals >= 2:
         return {
             'action': 'sell',
-            'reason': f'Strong downward momentum: {momentum:.2f}%',
-            'confidence': min(abs(momentum) / 5.0, 1.0)
+            'reason': '; '.join(reasons),
+            'confidence': confidence
         }
-    
-    return {'action': 'hold', 'reason': 'Momentum insufficient'}
+    else:
+        return {
+            'action': 'hold',
+            'reason': 'Mixed signals or insufficient confirmation',
+            'confidence': confidence
+        }
 
 async def mean_reversion_strategy(symbol: str, current_price: float, market_data: dict) -> dict:
-    """Mean reversion strategy - buy low, sell high relative to average"""
-    sma = calculate_simple_moving_average(symbol, 10)
+    """Enhanced mean reversion strategy using multiple technical indicators"""
+    # Calculate multiple moving averages
+    sma_10 = calculate_simple_moving_average(symbol, 10)
+    sma_20 = calculate_simple_moving_average(symbol, 20)
     
-    if sma == 0:  # Not enough data
+    if sma_10 == 0 or sma_20 == 0:  # Not enough data
         return {'action': 'hold', 'reason': 'Insufficient data for SMA'}
     
-    deviation = ((current_price - sma) / sma) * 100
+    # Get advanced technical indicators
+    rsi = calculate_rsi(symbol)
+    bollinger = calculate_bollinger_bands(symbol)
+    volatility = calculate_volatility(symbol)
     
-    # Price significantly below average - buy signal
-    if deviation < -3.0:  # 3% below SMA
+    # Calculate deviations from moving averages
+    deviation_10 = ((current_price - sma_10) / sma_10) * 100
+    deviation_20 = ((current_price - sma_20) / sma_20) * 100
+    
+    # Initialize scoring system
+    buy_signals = 0
+    sell_signals = 0
+    signal_strength = 0
+    reasons = []
+    
+    # SMA deviation analysis
+    if deviation_10 < -5:  # 5% below 10-day SMA
+        buy_signals += 1
+        signal_strength += abs(deviation_10) / 10.0
+        reasons.append(f'Price {deviation_10:.2f}% below 10-day SMA')
+    elif deviation_10 > 5:  # 5% above 10-day SMA
+        sell_signals += 1
+        signal_strength += abs(deviation_10) / 10.0
+        reasons.append(f'Price {deviation_10:.2f}% above 10-day SMA')
+    
+    # Longer-term SMA deviation
+    if deviation_20 < -7:  # 7% below 20-day SMA
+        buy_signals += 1
+        signal_strength += abs(deviation_20) / 15.0
+        reasons.append(f'Price {deviation_20:.2f}% below 20-day SMA')
+    elif deviation_20 > 7:  # 7% above 20-day SMA
+        sell_signals += 1
+        signal_strength += abs(deviation_20) / 15.0
+        reasons.append(f'Price {deviation_20:.2f}% above 20-day SMA')
+    
+    # RSI mean reversion signals
+    if rsi > 0:
+        if rsi < 30:  # Oversold - good for mean reversion buy
+            buy_signals += 2
+            signal_strength += 0.4
+            reasons.append(f'RSI oversold: {rsi:.1f}')
+        elif rsi > 70:  # Overbought - good for mean reversion sell
+            sell_signals += 2
+            signal_strength += 0.4
+            reasons.append(f'RSI overbought: {rsi:.1f}')
+    
+    # Bollinger Bands mean reversion
+    if bollinger['lower'] > 0 and bollinger['upper'] > 0:
+        bb_middle = (bollinger['upper'] + bollinger['lower']) / 2
+        if current_price < bollinger['lower']:
+            buy_signals += 2
+            signal_strength += 0.3
+            reasons.append('Price below lower Bollinger Band')
+        elif current_price > bollinger['upper']:
+            sell_signals += 2
+            signal_strength += 0.3
+            reasons.append('Price above upper Bollinger Band')
+        elif abs(current_price - bb_middle) / bb_middle < 0.01:  # Near middle
+            reasons.append('Price near Bollinger Band middle')
+    
+    # Volatility consideration - mean reversion works better in stable markets
+    if volatility > 0.04:  # High volatility reduces mean reversion effectiveness
+        signal_strength *= 0.6
+        reasons.append(f'High volatility may reduce mean reversion: {volatility:.3f}')
+    elif volatility < 0.02:  # Low volatility enhances mean reversion
+        signal_strength *= 1.2
+        reasons.append(f'Low volatility enhances mean reversion: {volatility:.3f}')
+    
+    # Decision making
+    confidence = min(signal_strength, 1.0)
+    
+    if buy_signals > sell_signals and buy_signals >= 2:
         return {
             'action': 'buy',
-            'reason': f'Price {abs(deviation):.2f}% below SMA',
-            'confidence': min(abs(deviation) / 10.0, 1.0)
+            'reason': '; '.join(reasons),
+            'confidence': confidence
         }
-    
-    # Price significantly above average - sell signal
-    elif deviation > 3.0:  # 3% above SMA
+    elif sell_signals > buy_signals and sell_signals >= 2:
         return {
             'action': 'sell',
-            'reason': f'Price {deviation:.2f}% above SMA',
-            'confidence': min(deviation / 10.0, 1.0)
+            'reason': '; '.join(reasons),
+            'confidence': confidence
         }
-    
-    return {'action': 'hold', 'reason': 'Price near average'}
+    else:
+        return {
+            'action': 'hold',
+            'reason': 'Insufficient mean reversion signals or price near average',
+            'confidence': confidence
+        }
 
 async def breakout_strategy(symbol: str, current_price: float, market_data: dict) -> dict:
-    """Breakout strategy - trade on significant price movements"""
+    """Enhanced breakout strategy using multiple technical indicators"""
+    # Get basic breakout signal
     breakout_signal = detect_breakout(symbol, current_price)
     
+    # Calculate advanced technical indicators
+    rsi = calculate_rsi(symbol)
+    bollinger = calculate_bollinger_bands(symbol)
+    volatility = calculate_volatility(symbol)
+    sma_10 = calculate_simple_moving_average(symbol, 10)
+    sma_20 = calculate_simple_moving_average(symbol, 20)
+    
+    # Initialize scoring system
+    buy_signals = 0
+    sell_signals = 0
+    signal_strength = 0
+    reasons = []
+    
+    # Basic breakout analysis
     if breakout_signal == 'buy':
+        buy_signals += 2
+        signal_strength += 0.5
+        reasons.append('Upward breakout detected')
+    elif breakout_signal == 'sell':
+        sell_signals += 2
+        signal_strength += 0.5
+        reasons.append('Downward breakout detected')
+    
+    # Bollinger Bands breakout confirmation
+    if bollinger['lower'] > 0 and bollinger['upper'] > 0:
+        if current_price > bollinger['upper']:
+            buy_signals += 2
+            signal_strength += 0.4
+            reasons.append('Price broke above upper Bollinger Band')
+        elif current_price < bollinger['lower']:
+            sell_signals += 2
+            signal_strength += 0.4
+            reasons.append('Price broke below lower Bollinger Band')
+    
+    # Moving average breakout confirmation
+    if sma_10 > 0 and sma_20 > 0:
+        if current_price > sma_10 and sma_10 > sma_20:
+            buy_signals += 1
+            signal_strength += 0.2
+            reasons.append('Price above 10-day SMA, upward trend')
+        elif current_price < sma_10 and sma_10 < sma_20:
+            sell_signals += 1
+            signal_strength += 0.2
+            reasons.append('Price below 10-day SMA, downward trend')
+    
+    # RSI momentum confirmation
+    if rsi > 0:
+        if rsi > 50 and breakout_signal == 'buy':  # RSI supports upward breakout
+            buy_signals += 1
+            signal_strength += 0.2
+            reasons.append(f'RSI supports upward momentum: {rsi:.1f}')
+        elif rsi < 50 and breakout_signal == 'sell':  # RSI supports downward breakout
+            sell_signals += 1
+            signal_strength += 0.2
+            reasons.append(f'RSI supports downward momentum: {rsi:.1f}')
+        elif rsi > 75:  # Extreme overbought might signal reversal
+            if breakout_signal == 'buy':
+                signal_strength *= 0.7
+                reasons.append(f'RSI extremely overbought may limit upside: {rsi:.1f}')
+        elif rsi < 25:  # Extreme oversold might signal reversal
+            if breakout_signal == 'sell':
+                signal_strength *= 0.7
+                reasons.append(f'RSI extremely oversold may limit downside: {rsi:.1f}')
+    
+    # Volatility consideration - breakouts work better with increasing volatility
+    if volatility > 0.03:  # High volatility enhances breakout effectiveness
+        signal_strength *= 1.3
+        reasons.append(f'High volatility supports breakout: {volatility:.3f}')
+    elif volatility < 0.015:  # Low volatility reduces breakout effectiveness
+        signal_strength *= 0.7
+        reasons.append(f'Low volatility may limit breakout: {volatility:.3f}')
+    
+    # Volume consideration (if available in market_data)
+    if market_data and 'volume' in market_data:
+        try:
+            volume = float(market_data['volume'])
+            # Assuming normal volume is around 1M, adjust based on your data
+            if volume > 1500000:  # High volume supports breakout
+                signal_strength *= 1.2
+                reasons.append(f'High volume supports breakout: {volume:,.0f}')
+            elif volume < 500000:  # Low volume weakens breakout
+                signal_strength *= 0.8
+                reasons.append(f'Low volume may weaken breakout: {volume:,.0f}')
+        except (ValueError, TypeError):
+            pass
+    
+    # Decision making
+    confidence = min(signal_strength, 1.0)
+    
+    if buy_signals > sell_signals and buy_signals >= 2:
         return {
             'action': 'buy',
-            'reason': 'Upward breakout detected',
-            'confidence': 0.8
+            'reason': '; '.join(reasons),
+            'confidence': confidence
         }
-    elif breakout_signal == 'sell':
+    elif sell_signals > buy_signals and sell_signals >= 2:
         return {
             'action': 'sell',
-            'reason': 'Downward breakout detected',
-            'confidence': 0.8
+            'reason': '; '.join(reasons),
+            'confidence': confidence
         }
-    
-    return {'action': 'hold', 'reason': 'No breakout detected'}
+    else:
+        return {
+            'action': 'hold',
+            'reason': 'Insufficient breakout signals or conflicting indicators',
+            'confidence': confidence
+        }
 
 async def execute_trade_action(user_id: str, user_data: dict, strategy: dict, action: dict, current_price: float, current_position: dict):
     """Execute the recommended trade action"""
