@@ -1,4 +1,9 @@
-discord.py
-dotenv
+discord.py>=2.3.0
+python-dotenv
 aiohttp
 firebase-admin
+apscheduler>=3.10.0
+numpy>=1.24.0
+pandas>=2.0.0
+requests>=2.31.0
+psutil>=5.9.0
