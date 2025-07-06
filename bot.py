@@ -2751,6 +2751,192 @@ class SellNFTModal(ui.Modal, title='💰 Sell NFT'):
 
 # ============ ADDITIONAL CASINO GAMES ============
 
+# NFT Info Command
+@bot.tree.command(name="nft_info", description="View detailed information about a specific NFT")
+@app_commands.describe(nft_id="NFT ID to view")
+async def nft_info(interaction: discord.Interaction, nft_id: str):
+    """View NFT details"""
+    try:
+        data = get_user_data(interaction.user.id)
+        nfts = data.get('nfts', {})
+        
+        if nft_id not in nfts:
+            await interaction.response.send_message("❌ NFT not found in your collection!", ephemeral=True)
+            return
+        
+        nft = nfts[nft_id]
+        
+        rarity_colors = {
+            'common': discord.Color.light_grey(),
+            'uncommon': discord.Color.green(),
+            'rare': discord.Color.blue(),
+            'epic': discord.Color.purple(),
+            'legendary': discord.Color.gold()
+        }
+        
+        embed = discord.Embed(
+            title=f"🖼️ {nft['name']}",
+            description=nft.get('description', 'A unique digital collectible'),
+            color=rarity_colors.get(nft['rarity'].lower(), discord.Color.default())
+        )
+        
+        embed.add_field(
+            name="📊 Details",
+            value=f"**ID:** `{nft_id}`\n**Rarity:** {nft['rarity'].title()}\n**Value:** ${nft.get('value', 0):,}\n**Collection:** {nft.get('collection', 'Unknown')}",
+            inline=True
+        )
+        
+        if 'minted_time' in nft:
+            try:
+                minted_time = datetime.fromisoformat(nft['minted_time'])
+                embed.add_field(
+                    name="🕒 Minted",
+                    value=minted_time.strftime("%B %d, %Y"),
+                    inline=True
+                )
+            except:
+                pass
+        
+        embed.set_footer(text=f"Owned by {interaction.user.display_name}")
+        
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+        
+    except Exception as e:
+        await interaction.response.send_message("❌ Error viewing NFT info!", ephemeral=True)
+        print(f"NFT info error: {e}")
+
+# Fixed Stock Split Admin Command
+@bot.tree.command(name="stock_split", description="[Admin] Trigger a stock split")
+@app_commands.describe(symbol="Stock symbol", ratio="Split ratio (e.g., 2 for 2:1 split)")
+async def stock_split(interaction: discord.Interaction, symbol: str, ratio: float):
+    if not is_admin(interaction):
+        await interaction.response.send_message("❌ Not authorized.", ephemeral=True)
+        return
+    if ratio <= 1:
+        await interaction.response.send_message("❌ Ratio must be > 1", ephemeral=True)
+        return
+    try:
+        symbol = symbol.upper()
+        affected_users = 0
+        all_users = db.reference('users').get() or {}
+        for user_id, data in all_users.items():
+            stocks = data.get('stocks', {})
+            if symbol in stocks:
+                stocks[symbol]['shares'] *= ratio
+                affected_users += 1
+                update_user_data(user_id, data)
+        
+        embed = discord.Embed(
+            title="📊 Stock Split Executed",
+            description=f"{ratio}:1 split for {symbol}",
+            color=discord.Color.green()
+        )
+        embed.add_field(
+            name="Details",
+            value=f"Symbol: {symbol}\nRatio: {ratio}:1\nUsers affected: {affected_users}"
+        )
+        await interaction.response.send_message(embed=embed)
+    except Exception as e:
+        await interaction.response.send_message("❌ Error in stock split!", ephemeral=True)
+        print(f"Stock split error: {e}")
+
+# AI Portfolio Advisor
+@bot.tree.command(name="advisor", description="AI portfolio advisor")
+async def advisor(interaction: discord.Interaction):
+    await interaction.response.defer()
+    try:
+        data = get_user_data(interaction.user.id)
+        stocks = data.get('stocks', {})
+        if not stocks:
+            embed = discord.Embed(
+                title="🤖 Portfolio Advisor",
+                description="No stocks yet! Start investing to get personalized advice.",
+                color=discord.Color.orange()
+            )
+            await interaction.followup.send(embed=embed)
+            return
+        
+        total_invested = sum(s.get('invested', 0) for s in stocks.values())
+        portfolio_size = len(stocks)
+        current_values = {}
+        total_current = 0
+        advice = []
+        
+        # Get current values
+        async with aiohttp.ClientSession() as session:
+            for symbol, info in stocks.items():
+                try:
+                    url = f'https://finnhub.io/api/v1/quote?symbol={symbol}&token={FINNHUB_API_KEY}'
+                    async with session.get(url) as resp:
+                        if resp.status == 200:
+                            result = await resp.json()
+                            price = result.get('c')
+                            if price:
+                                shares = info.get('shares', 0)
+                                current_value = shares * price
+                                current_values[symbol] = {
+                                    "current_value": current_value,
+                                    "invested": info.get('invested', 0),
+                                    "gain_loss": current_value - info.get('invested', 0)
+                                }
+                                total_current += current_value
+                except:
+                    continue
+        
+        # Generate advice
+        if portfolio_size < 5:
+            advice.append("🎯 Diversify: Aim for 5-10 stocks.")
+        
+        if current_values:
+            max_value = max(x['current_value'] for x in current_values.values())
+            if total_current > 0 and (max_value / total_current) > 0.3:
+                advice.append("⚠️ Concentration: >30% in one stock.")
+        
+        if total_current > 0:
+            gain = total_current - total_invested
+            performance = (gain / total_invested) * 100 if total_invested > 0 else 0
+            if performance > 20:
+                advice.append(f"🎉 Performance: Up {performance:.1f}%!")
+            elif performance < -10:
+                advice.append(f"📉 Down {performance:.1f}%. Consider risk management.")
+        
+        if total_invested < 1000:
+            advice.append("💰 Consider increasing your portfolio size as you grow.")
+        
+        embed = discord.Embed(
+            title="🤖 AI Portfolio Advisor",
+            description="Personalized investment advice",
+            color=discord.Color.blue()
+        )
+        
+        embed.add_field(
+            name="📊 Portfolio Overview",
+            value=f"Stocks: {portfolio_size}\nInvested: ${total_invested:,.2f}\nCurrent: ${total_current:,.2f}",
+            inline=True
+        )
+        
+        if current_values:
+            best = max(current_values.items(), key=lambda x: x[1]['gain_loss'])
+            worst = min(current_values.items(), key=lambda x: x[1]['gain_loss'])
+            embed.add_field(
+                name="📈 Performance",
+                value=f"Best: {best[0]} (${best[1]['gain_loss']:+.2f})\nWorst: {worst[0]} (${worst[1]['gain_loss']:+.2f})",
+                inline=True
+            )
+        
+        embed.add_field(
+            name="💡 AI Advice",
+            value="\n".join(advice) if advice else "✅ Well-balanced portfolio!",
+            inline=False
+        )
+        
+        embed.set_footer(text="Automated advice only. Always do your own research.")
+        await interaction.followup.send(embed=embed)
+        
+    except Exception as e:
+        await interaction.followup.send("❌ Error generating advice!")
+        print(f"Advisor error: {e}")
+
 class DiceRollModal(ui.Modal, title='🎲 Dice Roll'):
     bet_amount = ui.TextInput(label='Bet Amount', placeholder='Enter bet (min: $5)', max_length=20)
     prediction = ui.TextInput(label='Prediction', placeholder='high (7-12) or low (2-6)', max_length=10)
@@ -3945,6 +4131,301 @@ async def my_achievements_prefix(ctx):
     except Exception as e:
         await ctx.send("❌ Error loading achievements!")
 
+# Achievement System Functions
+def calculate_net_worth_for_achievements(user_data):
+    """Calculate user's total net worth for achievements"""
+    wallet = user_data.get('wallet', 0)
+    bank = user_data.get('bank', 0)
+    
+    # FD value
+    fd_value = 0
+    for fd in user_data.get('fds', []):
+        if not fd.get('isWithdrawn', False):
+            fd_value += fd.get('amount', 0)
+    
+    # Stock value
+    stock_value = sum(stock.get('invested', 0) for stock in user_data.get('stocks', {}).values())
+    
+    # NFT value
+    nft_value = sum(nft.get('value', 0) for nft in user_data.get('nfts', {}).values())
+    
+    return wallet + bank + fd_value + stock_value + nft_value
+
+def check_and_award_achievements(user_id):
+    """Check and award achievements for a user"""
+    try:
+        data = get_user_data(user_id)
+        user_achievements = data.get('achievements', {})
+        newly_earned = []
+        
+        # Calculate current stats
+        net_worth = calculate_net_worth_for_achievements(data)
+        stocks = data.get('stocks', {})
+        streak = data.get('streak', 0)
+        trading_history = data.get('analytics', {}).get('trading_history', [])
+        gambling_stats = data.get('gambling', {})
+        nfts = data.get('nfts', {})
+        
+        # Achievement definitions
+        achievements_db = {
+            "first_investment": {
+                "name": "First Steps",
+                "description": "Make your first stock investment",
+                "emoji": "🌱",
+                "reward_coins": 1000,
+                "reward_gems": 10,
+                "category": "trading",
+                "rarity": "common"
+            },
+            "net_worth_10k": {
+                "name": "Rising Star",
+                "description": "Reach $10,000 net worth",
+                "emoji": "⭐",
+                "reward_coins": 2500,
+                "reward_gems": 25,
+                "category": "wealth",
+                "rarity": "uncommon"
+            },
+            "net_worth_100k": {
+                "name": "Wealthy Investor",
+                "description": "Reach $100,000 net worth",
+                "emoji": "💎",
+                "reward_coins": 10000,
+                "reward_gems": 100,
+                "category": "wealth",
+                "rarity": "rare"
+            },
+            "net_worth_1m": {
+                "name": "Millionaire",
+                "description": "Reach $1,000,000 net worth",
+                "emoji": "👑",
+                "reward_coins": 50000,
+                "reward_gems": 500,
+                "category": "wealth",
+                "rarity": "legendary"
+            },
+            "trades_50": {
+                "name": "Active Trader",
+                "description": "Complete 50 stock trades",
+                "emoji": "📈",
+                "reward_coins": 5000,
+                "reward_gems": 50,
+                "category": "trading",
+                "rarity": "uncommon"
+            },
+            "streak_30": {
+                "name": "Dedicated Worker",
+                "description": "Maintain 30-day salary streak",
+                "emoji": "🔥",
+                "reward_coins": 7500,
+                "reward_gems": 75,
+                "category": "consistency",
+                "rarity": "rare"
+            },
+            "diversified_portfolio": {
+                "name": "Diversification Master",
+                "description": "Own stocks in 10 different companies",
+                "emoji": "🎯",
+                "reward_coins": 8000,
+                "reward_gems": 80,
+                "category": "strategy",
+                "rarity": "rare"
+            },
+            "casino_high_roller": {
+                "name": "High Roller",
+                "description": "Bet $10,000+ in a single casino game",
+                "emoji": "🎰",
+                "reward_coins": 5000,
+                "reward_gems": 50,
+                "category": "gambling",
+                "rarity": "uncommon"
+            },
+            "nft_collector": {
+                "name": "NFT Collector",
+                "description": "Own 25 NFTs",
+                "emoji": "🖼️",
+                "reward_coins": 12000,
+                "reward_gems": 120,
+                "category": "collecting",
+                "rarity": "epic"
+            }
+        }
+        
+        # Check achievements
+        achievements_to_check = [
+            ('first_investment', len(stocks) > 0),
+            ('net_worth_10k', net_worth >= 10000),
+            ('net_worth_100k', net_worth >= 100000),
+            ('net_worth_1m', net_worth >= 1000000),
+            ('trades_50', len(trading_history) >= 50),
+            ('streak_30', streak >= 30),
+            ('diversified_portfolio', len(stocks) >= 10),
+            ('casino_high_roller', gambling_stats.get('highest_bet', 0) >= 10000),
+            ('nft_collector', len(nfts) >= 25)
+        ]
+        
+        for achievement_id, condition in achievements_to_check:
+            if achievement_id not in user_achievements and condition:
+                # Award achievement
+                achievement = achievements_db[achievement_id]
+                user_achievements[achievement_id] = {
+                    'earned_at': datetime.now(timezone.utc).isoformat(),
+                    'name': achievement['name'],
+                    'description': achievement['description'],
+                    'emoji': achievement['emoji'],
+                    'rarity': achievement['rarity']
+                }
+                
+                # Award rewards
+                data['wallet'] += achievement['reward_coins']
+                data.setdefault('gems', 0)
+                data['gems'] += achievement['reward_gems']
+                
+                newly_earned.append(achievement_id)
+        
+        # Update user data if achievements were earned
+        if newly_earned:
+            data['achievements'] = user_achievements
+            update_user_data(user_id, data)
+        
+        return newly_earned
+        
+    except Exception as e:
+        print(f"Error checking achievements for user {user_id}: {e}")
+        return []
+
+@bot.tree.command(name="achievement_list", description="View all available achievements")
+async def achievement_list(interaction: discord.Interaction):
+    """List all available achievements"""
+    try:
+        achievements = {
+            "first_investment": {
+                "name": "First Steps",
+                "description": "Make your first stock investment",
+                "emoji": "🌱",
+                "reward_coins": 1000,
+                "reward_gems": 10,
+                "category": "trading",
+                "rarity": "common"
+            },
+            "net_worth_10k": {
+                "name": "Rising Star",
+                "description": "Reach $10,000 net worth",
+                "emoji": "⭐",
+                "reward_coins": 2500,
+                "reward_gems": 25,
+                "category": "wealth",
+                "rarity": "uncommon"
+            },
+            "net_worth_100k": {
+                "name": "Wealthy Investor",
+                "description": "Reach $100,000 net worth",
+                "emoji": "💎",
+                "reward_coins": 10000,
+                "reward_gems": 100,
+                "category": "wealth",
+                "rarity": "rare"
+            },
+            "net_worth_1m": {
+                "name": "Millionaire",
+                "description": "Reach $1,000,000 net worth",
+                "emoji": "👑",
+                "reward_coins": 50000,
+                "reward_gems": 500,
+                "category": "wealth",
+                "rarity": "legendary"
+            },
+            "trades_50": {
+                "name": "Active Trader",
+                "description": "Complete 50 stock trades",
+                "emoji": "📈",
+                "reward_coins": 5000,
+                "reward_gems": 50,
+                "category": "trading",
+                "rarity": "uncommon"
+            },
+            "streak_30": {
+                "name": "Dedicated Worker",
+                "description": "Maintain 30-day salary streak",
+                "emoji": "🔥",
+                "reward_coins": 7500,
+                "reward_gems": 75,
+                "category": "consistency",
+                "rarity": "rare"
+            },
+            "diversified_portfolio": {
+                "name": "Diversification Master",
+                "description": "Own stocks in 10 different companies",
+                "emoji": "🎯",
+                "reward_coins": 8000,
+                "reward_gems": 80,
+                "category": "strategy",
+                "rarity": "rare"
+            },
+            "casino_high_roller": {
+                "name": "High Roller",
+                "description": "Bet $10,000+ in a single casino game",
+                "emoji": "🎰",
+                "reward_coins": 5000,
+                "reward_gems": 50,
+                "category": "gambling",
+                "rarity": "uncommon"
+            },
+            "nft_collector": {
+                "name": "NFT Collector",
+                "description": "Own 25 NFTs",
+                "emoji": "🖼️",
+                "reward_coins": 12000,
+                "reward_gems": 120,
+                "category": "collecting",
+                "rarity": "epic"
+            }
+        }
+        
+        embed = discord.Embed(
+            title="🏆 All Available Achievements",
+            description="Complete these challenges to earn rewards!",
+            color=discord.Color.gold()
+        )
+        
+        # Group by category
+        categories = {}
+        for achievement_id, achievement in achievements.items():
+            category = achievement['category']
+            if category not in categories:
+                categories[category] = []
+            categories[category].append(achievement)
+        
+        # Display by category
+        for category, category_achievements in categories.items():
+            achievement_text = []
+            for achievement in category_achievements:
+                rarity_emojis = {
+                    'common': '🥉',
+                    'uncommon': '🥈',
+                    'rare': '🥇',
+                    'epic': '💜',
+                    'legendary': '👑'
+                }
+                rarity_emoji = rarity_emojis.get(achievement['rarity'], '🏅')
+                achievement_text.append(
+                    f"{achievement['emoji']} **{achievement['name']}** {rarity_emoji}\n"
+                    f"   {achievement['description']}\n"
+                    f"   Rewards: ${achievement['reward_coins']:,} + {achievement['reward_gems']} gems"
+                )
+            
+            embed.add_field(
+                name=f"📂 {category.title()}",
+                value="\n\n".join(achievement_text),
+                inline=False
+            )
+        
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+        
+    except Exception as e:
+        await interaction.response.send_message("❌ Error loading achievements!", ephemeral=True)
+        print(f"Achievement list error: {e}")
+
 @bot.tree.command(name="achievement_info", description="Get detailed information about a specific achievement")
 @app_commands.describe(achievement="Name or ID of the achievement to view")
 async def achievement_info(interaction: discord.Interaction, achievement: str):
@@ -5074,7 +5555,20 @@ async def invest(ctx, symbol: str = None, amount: float = None):
                     data['stocks'][symbol]['invested'] += parsed_amount
                     data['stocks'][symbol]['shares'] += parsed_amount / price
                     update_user_data(ctx.author.id, data)
+                    
+                    # Check for achievements
+                    newly_earned = check_and_award_achievements(ctx.author.id)
+                    
                     await ctx.send(f"Invested ${parsed_amount:,.2f} in {symbol} at ${price:.2f} per share.")
+                    
+                    # Notify about new achievements
+                    if newly_earned:
+                        achievement_names = []
+                        for ach_id in newly_earned:
+                            if ach_id == 'first_investment':
+                                achievement_names.append('🌱 First Steps')
+                        if achievement_names:
+                            await ctx.send(f"🎉 Achievement unlocked: {', '.join(achievement_names)}!")
                 else:
                     await ctx.send("Invalid stock symbol.")
             else:
@@ -6127,6 +6621,633 @@ async def add_strategy_slash(interaction: discord.Interaction, symbol: str, budg
         
     except Exception as e:
         await interaction.response.send_message("❌ An error occurred while adding strategy!", ephemeral=True)
+
+# ============ ADDITIONAL COMMANDS FROM MISSING_COMMANDS_FIX ============
+
+@bot.tree.command(name="check_achievements", description="Check if you've earned any new achievements")
+async def check_achievements(interaction: discord.Interaction):
+    """Check and award new achievements"""
+    try:
+        newly_earned = check_and_award_achievements(interaction.user.id)
+        
+        if newly_earned:
+            data = get_user_data(interaction.user.id)
+            user_achievements = data.get('achievements', {})
+            
+            embed = discord.Embed(
+                title="🎉 New Achievements Unlocked!",
+                description=f"Congratulations! You've earned {len(newly_earned)} new achievements!",
+                color=discord.Color.gold()
+            )
+            
+            for achievement_id in newly_earned:
+                achievement = user_achievements[achievement_id]
+                embed.add_field(
+                    name=f"{achievement['emoji']} {achievement['name']}",
+                    value=achievement['description'],
+                    inline=False
+                )
+            
+            embed.add_field(
+                name="💰 Total Rewards",
+                value="Check your balance for your rewards!",
+                inline=False
+            )
+        else:
+            embed = discord.Embed(
+                title="🔍 Achievement Check Complete",
+                description="No new achievements earned this time. Keep playing to unlock more!",
+                color=discord.Color.blue()
+            )
+            
+            embed.add_field(
+                name="💡 Tips to Earn Achievements",
+                value="• Increase your net worth\n• Maintain daily salary streaks\n• Diversify your portfolio\n• Collect NFTs\n• Trade actively",
+                inline=False
+            )
+        
+        await interaction.response.send_message(embed=embed)
+        
+    except Exception as e:
+        await interaction.response.send_message("❌ Error checking achievements!", ephemeral=True)
+        print(f"Check achievements error: {e}")
+
+@bot.tree.command(name="gem_balance", description="Check your gem balance and recent history")
+async def gem_balance(interaction: discord.Interaction):
+    """Display gem balance"""
+    try:
+        data = get_user_data(interaction.user.id)
+        current_gems = data.get('gems', 0)
+        gem_history = data.get('gem_history', [])
+        
+        embed = discord.Embed(
+            title="💎 Your Gem Balance",
+            description=f"You have **{current_gems:,}** gems",
+            color=discord.Color.purple()
+        )
+        
+        # Recent transactions
+        if gem_history:
+            recent_transactions = gem_history[-5:]  # Last 5
+            transaction_text = []
+            
+            for transaction in recent_transactions:
+                amount = transaction['amount']
+                source = transaction['source']
+                try:
+                    timestamp = datetime.fromisoformat(transaction['timestamp'])
+                    time_str = timestamp.strftime("%m/%d %H:%M")
+                except:
+                    time_str = "Unknown"
+                
+                emoji = "💚" if amount > 0 else "❤️"
+                transaction_text.append(f"{emoji} {amount:+,} from {source} ({time_str})")
+            
+            embed.add_field(
+                name="📋 Recent Activity",
+                value="\n".join(transaction_text) if transaction_text else "No recent activity",
+                inline=False
+            )
+        
+        # Gem earning opportunities
+        embed.add_field(
+            name="💡 How to Earn Gems",
+            value=(
+                "🗓️ Daily login bonus: 5 gems\n"
+                "🏆 Complete achievements: 10-500 gems\n"
+                "🔥 Salary streak bonuses: 2 gems per streak\n"
+                "🎯 Complete daily challenges: 5-25 gems\n"
+                "🎁 Special events and admin drops"
+            ),
+            inline=False
+        )
+        
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+        
+    except Exception as e:
+        await interaction.response.send_message("❌ Error loading gem information!", ephemeral=True)
+        print(f"Gem balance error: {e}")
+
+@bot.tree.command(name="claim_daily_gems", description="Claim your daily gem bonus")
+async def claim_daily_gems(interaction: discord.Interaction):
+    """Claim daily gem bonus"""
+    try:
+        data = get_user_data(interaction.user.id)
+        
+        # Check last claim time
+        last_claim = data.get('last_gem_claim')
+        now = datetime.utcnow()
+        
+        if last_claim:
+            try:
+                last_claim_time = datetime.fromisoformat(last_claim)
+                time_diff = now - last_claim_time
+                
+                if time_diff.total_seconds() < 86400:  # 24 hours
+                    remaining = timedelta(seconds=86400) - time_diff
+                    hours = int(remaining.total_seconds() // 3600)
+                    minutes = int((remaining.total_seconds() % 3600) // 60)
+                    
+                    await interaction.response.send_message(
+                        f"💎 You already claimed your daily gems! Come back in {hours}h {minutes}m",
+                        ephemeral=True
+                    )
+                    return
+            except:
+                pass  # If parsing fails, allow claim
+        
+        # Award gems
+        base_gems = 5
+        streak_bonus = min(data.get('streak', 0) // 5, 10)  # Bonus gem per 5 streak days, max 10
+        total_gems = base_gems + streak_bonus
+        
+        data.setdefault('gems', 0)
+        data['gems'] += total_gems
+        
+        # Track gem history
+        gem_history = data.setdefault('gem_history', [])
+        gem_history.append({
+            'amount': total_gems,
+            'source': 'daily_login',
+            'timestamp': now.isoformat(),
+            'balance_after': data['gems']
+        })
+        
+        if len(gem_history) > 50:
+            data['gem_history'] = gem_history[-50:]
+        
+        data['last_gem_claim'] = now.isoformat()
+        
+        update_user_data(interaction.user.id, data)
+        
+        embed = discord.Embed(
+            title="💎 Daily Gems Claimed!",
+            description=f"You received **{total_gems}** gems",
+            color=discord.Color.purple()
+        )
+        
+        embed.add_field(
+            name="💰 Breakdown",
+            value=f"Base reward: {base_gems} gems\nStreak bonus: {streak_bonus} gems",
+            inline=True
+        )
+        
+        embed.add_field(
+            name="💎 New Balance",
+            value=f"{data['gems']:,} gems",
+            inline=True
+        )
+        
+        await interaction.response.send_message(embed=embed)
+        
+    except Exception as e:
+        await interaction.response.send_message("❌ Error claiming daily gems!", ephemeral=True)
+        print(f"Daily gems error: {e}")
+
+# Add prefix command versions for compatibility
+@bot.command(name="achievements", aliases=["achieve", "badges"])
+async def achievements_prefix(ctx):
+    """Prefix version of achievements command"""
+    try:
+        data = get_user_data(ctx.author.id)
+        user_achievements = data.get('achievements', {})
+        
+        embed = discord.Embed(
+            title="🏆 Your Achievements",
+            description=f"You have earned {len(user_achievements)} achievements!",
+            color=discord.Color.gold()
+        )
+        
+        if user_achievements:
+            embed.add_field(
+                name="📊 Summary",
+                value=f"You've earned {len(user_achievements)} achievements!\nUse `/my_achievements` to see details.",
+                inline=False
+            )
+        else:
+            embed.add_field(
+                name="🚀 Get Started",
+                value="Complete your first investment or reach $10k net worth to earn achievements!\nUse `/check_achievements` to check progress.",
+                inline=False
+            )
+        
+        await ctx.send(embed=embed)
+        
+    except Exception as e:
+        await ctx.send("❌ Error loading achievements!")
+        print(f"Achievements prefix error: {e}")
+
+@bot.command(name="gems")
+async def gems_prefix(ctx):
+    """Prefix version of gems command"""
+    try:
+        data = get_user_data(ctx.author.id)
+        current_gems = data.get('gems', 0)
+        
+        embed = discord.Embed(
+            title="💎 Your Gem Balance",
+            description=f"You have **{current_gems:,}** gems\nUse `/gem_balance` for detailed view.",
+            color=discord.Color.purple()
+        )
+        
+        await ctx.send(embed=embed)
+        
+    except Exception as e:
+        await ctx.send("❌ Error loading gem information!")
+        print(f"Gems prefix error: {e}")
+
+@bot.command(name="daily_gems", aliases=["dgems", "claim_gems"])
+async def daily_gems_prefix(ctx):
+    """Prefix version of daily gems command"""
+    try:
+        data = get_user_data(ctx.author.id)
+        
+        # Check last claim
+        last_claim = data.get('last_gem_claim')
+        now = datetime.utcnow()
+        
+        if last_claim:
+            try:
+                last_claim_time = datetime.fromisoformat(last_claim)
+                time_diff = now - last_claim_time
+                if time_diff.total_seconds() < 86400:
+                    await ctx.send("💎 You already claimed your daily gems! Come back tomorrow.")
+                    return
+            except:
+                pass
+        
+        # Award gems
+        base_gems = 5
+        streak_bonus = min(data.get('streak', 0) // 5, 10)
+        total_gems = base_gems + streak_bonus
+        
+        data.setdefault('gems', 0)
+        data['gems'] += total_gems
+        data['last_gem_claim'] = now.isoformat()
+        update_user_data(ctx.author.id, data)
+        
+        await ctx.send(f"💎 You received **{total_gems}** gems! New balance: {data['gems']:,}")
+        
+    except Exception as e:
+        await ctx.send("❌ Error claiming daily gems!")
+        print(f"Daily gems prefix error: {e}")
+
+# ============ ADDITIONAL FEATURES FROM ENHANCED_BOT.PY ============
+
+@bot.tree.command(name="guild_deposit", description="Contribute to the server's shared fund")
+@app_commands.describe(amount="Amount to contribute")
+async def guild_deposit(interaction: discord.Interaction, amount: float):
+    """Contribute to guild shared fund"""
+    try:
+        if amount <= 0:
+            await interaction.response.send_message("❌ Amount must be positive!", ephemeral=True)
+            return
+        
+        data = get_user_data(interaction.user.id)
+        if data['wallet'] < amount:
+            await interaction.response.send_message("❌ Insufficient funds!", ephemeral=True)
+            return
+        
+        data['wallet'] -= amount
+        data.setdefault('social', {}).setdefault('guild_contributions', 0)
+        data['social']['guild_contributions'] += amount
+        update_user_data(interaction.user.id, data)
+        
+        # Update guild fund
+        guild_ref = db.reference(f'guilds/{interaction.guild.id}')
+        guild_data = guild_ref.get() or {'shared_fund': 0, 'contributors': {}}
+        guild_data['shared_fund'] += amount
+        guild_data['contributors'][str(interaction.user.id)] = guild_data['contributors'].get(str(interaction.user.id), 0) + amount
+        guild_ref.set(guild_data)
+        
+        embed = discord.Embed(
+            title="🏦 Guild Contribution Successful",
+            description=f"You contributed ${amount:,.2f}!",
+            color=discord.Color.green()
+        )
+        embed.add_field(name='Guild Fund', value=f"${guild_data['shared_fund']:,.2f}")
+        embed.add_field(name='Your Total', value=f"${data['social']['guild_contributions']:,.2f}")
+        
+        await interaction.response.send_message(embed=embed)
+        
+    except Exception as e:
+        await interaction.response.send_message("❌ Error processing!", ephemeral=True)
+        print(f"Guild deposit error: {e}")
+
+@bot.tree.command(name="copy_trade", description="Copy another user's trades")
+@app_commands.describe(user="User to copy")
+async def copy_trade(interaction: discord.Interaction, user: discord.User):
+    """Copy trading functionality"""
+    try:
+        if user.id == interaction.user.id or user.bot:
+            await interaction.response.send_message("❌ Invalid target", ephemeral=True)
+            return
+        
+        data = get_user_data(interaction.user.id)
+        target_data = get_user_data(user.id)
+        
+        if not target_data.get('stocks'):
+            await interaction.response.send_message("❌ No investments to copy!", ephemeral=True)
+            return
+        
+        if str(user.id) in data.setdefault('social', {}).setdefault('copy_trades', []):
+            await interaction.response.send_message("❌ Already copying!", ephemeral=True)
+            return
+        
+        data['social']['copy_trades'].append(str(user.id))
+        update_user_data(interaction.user.id, data)
+        
+        embed = discord.Embed(
+            title="🤝 Copy Trading Activated",
+            description=f"Copying {user.display_name}")
+        embed.add_field(
+            name='Their Portfolio',
+            value=f"Stocks: {len(target_data['stocks'])}\nInvested: ${sum(s.get('invested', 0) for s in target_data['stocks'].values()):,.2f}"
+        )
+        embed.add_field(
+            name='How it works',
+            value="You may copy their trade decisions within 5 minutes of notification."
+        )
+        
+        await interaction.response.send_message(embed=embed)
+        
+    except Exception as e:
+        await interaction.response.send_message("❌ Error setting up copy trading!", ephemeral=True)
+        print(f"Copy trade error: {e}")
+
+@bot.tree.command(name="open_box", description="Open a lootbox!")
+@app_commands.describe(box_type="bronze/silver/gold")
+async def open_box(interaction: discord.Interaction, box_type: str):
+    """Lootbox opening system"""
+    try:
+        box_type = box_type.lower()
+        box_data = {
+            'bronze': {'cost': 500, 'nft_chance': 0.3, 'gem_min': 5, 'gem_max': 15, 'coin_min': 200, 'coin_max': 800},
+            'silver': {'cost': 2000, 'nft_chance': 0.5, 'gem_min': 15, 'gem_max': 35, 'coin_min': 800, 'coin_max': 2500},
+            'gold': {'cost': 5000, 'nft_chance': 0.8, 'gem_min': 35, 'gem_max': 75, 'coin_min': 2000, 'coin_max': 8000}
+        }
+        
+        if box_type not in box_data:
+            await interaction.response.send_message("❌ Must be bronze/silver/gold.", ephemeral=True)
+            return
+        
+        data = get_user_data(interaction.user.id)
+        cost = box_data[box_type]['cost']
+        
+        if data['wallet'] < cost:
+            await interaction.response.send_message(f"❌ Need ${cost:,} for that box!", ephemeral=True)
+            return
+        
+        data['wallet'] -= cost
+        
+        # Generate rewards
+        gems = random.randint(box_data[box_type]['gem_min'], box_data[box_type]['gem_max'])
+        coins = random.randint(box_data[box_type]['coin_min'], box_data[box_type]['coin_max'])
+        
+        data.setdefault('gems', 0)
+        data['gems'] += gems
+        data['wallet'] += coins
+        
+        rewards = [f"💎 {gems} gems", f"💰 ${coins:,}"]
+        
+        # NFT chance
+        if random.random() < box_data[box_type]['nft_chance']:
+            nft = await generate_nft()
+            data.setdefault('nfts', {})[nft['id']] = nft
+            rewards.append(f"🖼️ {nft['rarity']} NFT: {nft['name']}")
+        
+        update_user_data(interaction.user.id, data)
+        
+        box_emojis = {'bronze': '🟤', 'silver': '⚪', 'gold': '🟡'}
+        colors = {
+            'bronze': discord.Color.orange(),
+            'silver': discord.Color.light_grey(),
+            'gold': discord.Color.gold()
+        }
+        
+        embed = discord.Embed(
+            title=f"📦 {box_emojis[box_type]} {box_type.title()} Box Opened!",
+            description="Here's your loot:",
+            color=colors[box_type]
+        )
+        embed.add_field(name='Rewards', value="\n".join(rewards))
+        embed.add_field(
+            name="New Balance",
+            value=f"Wallet: ${data['wallet']:,}\nGems: {data['gems']:,}"
+        )
+        
+        await interaction.response.send_message(embed=embed)
+        
+    except Exception as e:
+        await interaction.response.send_message("❌ Error opening box!", ephemeral=True)
+        print(f"Lootbox error: {e}")
+
+# Background task for dividends
+@tasks.loop(hours=24)
+async def process_dividends():
+    """Process dividend payments for eligible stocks"""
+    try:
+        all_users = db.reference('users').get() or {}
+        dividend_stocks = {
+            'AAPL': 0.0025, 'MSFT': 0.002, 'JNJ': 0.003, 
+            'KO': 0.0035, 'PG': 0.003
+        }
+        
+        for user_id, user_data in all_users.items():
+            stocks = user_data.get('stocks', {})
+            dividend_tracker = user_data.get('dividend_tracker', {})
+            
+            for symbol, info in stocks.items():
+                if symbol in dividend_stocks:
+                    shares = info.get('shares', 0)
+                    last_dividend = dividend_tracker.get(symbol, {}).get('last_dividend')
+                    
+                    if not last_dividend:
+                        dividend_tracker.setdefault(symbol, {})['last_dividend'] = datetime.utcnow().isoformat()
+                        continue
+                    
+                    try:
+                        last_time = datetime.fromisoformat(last_dividend)
+                        now = datetime.utcnow()
+                        
+                        if (now - last_time).days >= 7:  # Weekly dividends
+                            dividend_amount = shares * dividend_stocks[symbol] * 100
+                            user_data['wallet'] += dividend_amount
+                            
+                            dividend_tracker[symbol]['last_dividend'] = now.isoformat()
+                            dividend_tracker[symbol]['total_received'] = dividend_tracker[symbol].get('total_received', 0) + dividend_amount
+                            
+                            user_data['dividend_tracker'] = dividend_tracker
+                            update_user_data(user_id, user_data)
+                    except:
+                        continue
+    except Exception as e:
+        print(f"Error in dividends: {e}")
+
+# Enhanced balance view with quick actions
+class BalanceQuickActionsView(ui.View):
+    """Quick action buttons for balance command"""
+    
+    def __init__(self, user_id):
+        super().__init__(timeout=300)
+        self.user_id = user_id
+    
+    @ui.button(label="💵 Quick Deposit", style=discord.ButtonStyle.green, emoji="🏦")
+    async def quick_deposit(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your balance panel!", ephemeral=True)
+            return
+        await interaction.response.send_modal(EnhancedQuickDepositModal())
+    
+    @ui.button(label="💰 Quick Withdraw", style=discord.ButtonStyle.red, emoji="💸")
+    async def quick_withdraw(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your balance panel!", ephemeral=True)
+            return
+        await interaction.response.send_modal(EnhancedQuickWithdrawModal())
+    
+    @ui.button(label="📊 View Portfolio", style=discord.ButtonStyle.blurple, emoji="📈")
+    async def view_portfolio(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your balance panel!", ephemeral=True)
+            return
+        
+        embed, view = await create_portfolio_embed_and_view(interaction.user.id)
+        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+    
+    @ui.button(label="🔄 Refresh", style=discord.ButtonStyle.gray, emoji="♾️")
+    async def refresh_balance(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your balance panel!", ephemeral=True)
+            return
+        
+        embed, view = create_enhanced_balance_embed_and_view(interaction.user.id)
+        await interaction.response.edit_message(embed=embed, view=view)
+
+class EnhancedQuickDepositModal(ui.Modal, title='Quick Bank Deposit'):
+    amount = ui.TextInput(label='Amount to Deposit', placeholder='Enter amount (e.g., 1000, 5k)', max_length=20)
+    
+    async def on_submit(self, interaction: discord.Interaction):
+        try:
+            deposit_amount = parse_amount(self.amount.value)
+            if deposit_amount <= 0:
+                await interaction.response.send_message("❌ Amount must be positive!", ephemeral=True)
+                return
+            
+            data = get_user_data(interaction.user.id)
+            if data['wallet'] < deposit_amount:
+                await interaction.response.send_message(f"❌ Insufficient wallet balance! You have ${data['wallet']:,.2f}", ephemeral=True)
+                return
+            
+            data['wallet'] -= deposit_amount
+            data['bank'] += deposit_amount
+            update_user_data(interaction.user.id, data)
+            
+            await interaction.response.send_message(
+                f"✅ Successfully deposited ${deposit_amount:,.2f} to your bank!\n"
+                f"💵 Wallet: ${data['wallet']:,.2f} | 🏦 Bank: ${data['bank']:,.2f}", 
+                ephemeral=True
+            )
+        except ValueError:
+            await interaction.response.send_message("Please enter a valid amount!", ephemeral=True)
+
+class EnhancedQuickWithdrawModal(ui.Modal, title='Quick Bank Withdrawal'):
+    amount = ui.TextInput(label='Amount to Withdraw', placeholder='Enter amount (e.g., 500, 2k)', max_length=20)
+    
+    async def on_submit(self, interaction: discord.Interaction):
+        try:
+            withdraw_amount = parse_amount(self.amount.value)
+            if withdraw_amount <= 0:
+                await interaction.response.send_message("❌ Amount must be positive!", ephemeral=True)
+                return
+            
+            data = get_user_data(interaction.user.id)
+            if data['bank'] < withdraw_amount:
+                await interaction.response.send_message(f"❌ Insufficient bank balance! You have ${data['bank']:,.2f}", ephemeral=True)
+                return
+            
+            data['bank'] -= withdraw_amount
+            data['wallet'] += withdraw_amount
+            update_user_data(interaction.user.id, data)
+            
+            await interaction.response.send_message(
+                f"✅ Successfully withdrew ${withdraw_amount:,.2f} from your bank!\n"
+                f"💵 Wallet: ${data['wallet']:,.2f} | 🏦 Bank: ${data['bank']:,.2f}", 
+                ephemeral=True
+            )
+        except ValueError:
+            await interaction.response.send_message("Please enter a valid amount!", ephemeral=True)
+
+def create_enhanced_balance_embed_and_view(user_id):
+    """Enhanced balance display with detailed breakdown"""
+    data = get_user_data(user_id)
+    
+    wallet = data.get('wallet', 0)
+    bank = data.get('bank', 0)
+    
+    # Calculate FD value
+    fd_value = 0
+    active_fds = 0
+    for fd in data.get('fds', []):
+        if not fd.get('isWithdrawn', False):
+            fd_value += fd.get('amount', 0)
+            active_fds += 1
+    
+    # Calculate stock value
+    stock_value = sum(stock.get('invested', 0) for stock in data.get('stocks', {}).values())
+    stock_count = len(data.get('stocks', {}))
+    
+    # Calculate NFT value
+    nft_value = sum(nft.get('value', 0) for nft in data.get('nfts', {}).values())
+    nft_count = len(data.get('nfts', {}))
+    
+    # Calculate gems
+    gems = data.get('gems', 0)
+    
+    # Calculate net worth
+    net_worth = wallet + bank + fd_value + stock_value + nft_value
+    
+    embed = discord.Embed(
+        title="💰 Your Account Balance",
+        description=f"**Total Net Worth:** ${net_worth:,.2f}",
+        color=discord.Color.gold()
+    )
+    
+    # Liquid assets
+    embed.add_field(
+        name="💵 Liquid Assets",
+        value=f"**Wallet:** ${wallet:,.2f}\n**Bank:** ${bank:,.2f}",
+        inline=True
+    )
+    
+    # Investments
+    embed.add_field(
+        name="📈 Investments",
+        value=f"**Stocks:** ${stock_value:,.2f} ({stock_count} positions)\n**FDs:** ${fd_value:,.2f} ({active_fds} active)",
+        inline=True
+    )
+    
+    # Collectibles
+    embed.add_field(
+        name="🎨 Collectibles",
+        value=f"**NFTs:** ${nft_value:,.2f} ({nft_count} items)\n**Gems:** {gems:,} 💎",
+        inline=True
+    )
+    
+    # Additional stats
+    streak = data.get('streak', 0)
+    achievements = len(data.get('achievements', {}))
+    
+    embed.add_field(
+        name="📊 Statistics",
+        value=f"**Streak:** {streak} days 🔥\n**Achievements:** {achievements} 🏆",
+        inline=True
+    )
+    
+    embed.set_footer(text="Use buttons below for quick actions")
+    
+    view = BalanceQuickActionsView(user_id)
+    return embed, view
 
 @bot.tree.command(name="toggle_trading", description="Enable or disable automated trading")
 async def toggle_trading_slash(interaction: discord.Interaction):
