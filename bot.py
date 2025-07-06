@@ -784,6 +784,370 @@ async def stock_tracking_loop():
                 continue
     save_tracked_stocks(tracked)
 
+# ============ AUTOMATED TRADING SYSTEM ============
+
+# Store price history for technical analysis
+PRICE_HISTORY = {}  # {symbol: [prices...]} - last 20 prices for analysis
+
+@tasks.loop(seconds=120)  # Run every 2 minutes for automated trading
+async def automated_trading_loop():
+    """Main automated trading execution loop"""
+    try:
+        # Get all users with enabled automated trading
+        all_users = db.reference('users').get() or {}
+        active_traders = {}
+        
+        for user_id, user_data in all_users.items():
+            auto_trading = user_data.get('auto_trading', {})
+            if auto_trading.get('enabled', False) and auto_trading.get('strategies', []):
+                active_traders[user_id] = user_data
+        
+        if not active_traders:
+            return  # No active automated traders
+        
+        # Process each active trader
+        for user_id, user_data in active_traders.items():
+            await process_user_auto_trading(user_id, user_data)
+    
+    except Exception as e:
+        print(f"Error in automated trading loop: {e}")
+
+async def process_user_auto_trading(user_id: str, user_data: dict):
+    """Process automated trading for a single user"""
+    try:
+        auto_trading = user_data.get('auto_trading', {})
+        strategies = auto_trading.get('strategies', [])
+        
+        if not strategies:
+            return
+        
+        # Process each strategy
+        for strategy in strategies:
+            await execute_trading_strategy(user_id, user_data, strategy)
+    
+    except Exception as e:
+        print(f"Error processing auto trading for user {user_id}: {e}")
+
+async def execute_trading_strategy(user_id: str, user_data: dict, strategy: dict):
+    """Execute a specific trading strategy"""
+    try:
+        symbol = strategy.get('symbol', '').upper()
+        strategy_type = strategy.get('strategy', '')
+        budget = strategy.get('budget', 0)
+        
+        if not symbol or not strategy_type or budget <= 0:
+            return
+        
+        # Get current market data
+        market_data = await fetch_market_data(symbol)
+        if not market_data:
+            return
+        
+        current_price = market_data.get('c')
+        if not current_price:
+            return
+        
+        # Update price history
+        update_price_history(symbol, current_price)
+        
+        # Get user's current position in this stock
+        current_position = user_data.get('stocks', {}).get(symbol, {'shares': 0, 'invested': 0})
+        
+        # Execute strategy-specific logic
+        if strategy_type == 'momentum':
+            action = await momentum_strategy(symbol, current_price, market_data)
+        elif strategy_type == 'mean_reversion':
+            action = await mean_reversion_strategy(symbol, current_price, market_data)
+        elif strategy_type == 'breakout':
+            action = await breakout_strategy(symbol, current_price, market_data)
+        else:
+            return
+        
+        # Execute the recommended action
+        if action:
+            await execute_trade_action(user_id, user_data, strategy, action, current_price, current_position)
+    
+    except Exception as e:
+        print(f"Error executing strategy for {symbol}: {e}")
+
+async def fetch_market_data(symbol: str) -> dict:
+    """Fetch current market data for a symbol"""
+    try:
+        url = f'https://finnhub.io/api/v1/quote?symbol={symbol}&token={FINNHUB_API_KEY}'
+        async with aiohttp.ClientSession() as session:
+            async with session.get(url) as resp:
+                if resp.status == 200:
+                    return await resp.json()
+    except Exception as e:
+        print(f"Error fetching market data for {symbol}: {e}")
+    return {}
+
+def update_price_history(symbol: str, price: float):
+    """Update price history for technical analysis"""
+    if symbol not in PRICE_HISTORY:
+        PRICE_HISTORY[symbol] = []
+    
+    PRICE_HISTORY[symbol].append(price)
+    
+    # Keep only last 20 prices for analysis
+    if len(PRICE_HISTORY[symbol]) > 20:
+        PRICE_HISTORY[symbol] = PRICE_HISTORY[symbol][-20:]
+
+def calculate_simple_moving_average(symbol: str, periods: int = 5) -> float:
+    """Calculate simple moving average"""
+    history = PRICE_HISTORY.get(symbol, [])
+    if len(history) < periods:
+        return 0
+    return sum(history[-periods:]) / periods
+
+def calculate_price_momentum(symbol: str, periods: int = 3) -> float:
+    """Calculate price momentum (percentage change over periods)"""
+    history = PRICE_HISTORY.get(symbol, [])
+    if len(history) < periods + 1:
+        return 0
+    
+    current_price = history[-1]
+    past_price = history[-(periods + 1)]
+    
+    return ((current_price - past_price) / past_price) * 100 if past_price > 0 else 0
+
+def detect_breakout(symbol: str, current_price: float) -> str:
+    """Detect if price is breaking out of recent range"""
+    history = PRICE_HISTORY.get(symbol, [])
+    if len(history) < 10:
+        return 'hold'
+    
+    # Calculate recent high and low (last 10 prices excluding current)
+    recent_prices = history[-10:-1]
+    recent_high = max(recent_prices)
+    recent_low = min(recent_prices)
+    
+    # Calculate breakout threshold (2% above high or below low)
+    breakout_threshold = 0.02
+    
+    if current_price > recent_high * (1 + breakout_threshold):
+        return 'buy'  # Upward breakout
+    elif current_price < recent_low * (1 - breakout_threshold):
+        return 'sell'  # Downward breakout
+    
+    return 'hold'
+
+async def momentum_strategy(symbol: str, current_price: float, market_data: dict) -> dict:
+    """Momentum trading strategy - follow the trend"""
+    momentum = calculate_price_momentum(symbol, 3)
+    
+    # Strong upward momentum - buy signal
+    if momentum > 2.0:  # 2% increase over 3 periods
+        return {
+            'action': 'buy',
+            'reason': f'Strong upward momentum: {momentum:.2f}%',
+            'confidence': min(momentum / 5.0, 1.0)  # Max confidence at 5% momentum
+        }
+    
+    # Strong downward momentum - sell signal
+    elif momentum < -2.0:  # 2% decrease over 3 periods
+        return {
+            'action': 'sell',
+            'reason': f'Strong downward momentum: {momentum:.2f}%',
+            'confidence': min(abs(momentum) / 5.0, 1.0)
+        }
+    
+    return {'action': 'hold', 'reason': 'Momentum insufficient'}
+
+async def mean_reversion_strategy(symbol: str, current_price: float, market_data: dict) -> dict:
+    """Mean reversion strategy - buy low, sell high relative to average"""
+    sma = calculate_simple_moving_average(symbol, 10)
+    
+    if sma == 0:  # Not enough data
+        return {'action': 'hold', 'reason': 'Insufficient data for SMA'}
+    
+    deviation = ((current_price - sma) / sma) * 100
+    
+    # Price significantly below average - buy signal
+    if deviation < -3.0:  # 3% below SMA
+        return {
+            'action': 'buy',
+            'reason': f'Price {abs(deviation):.2f}% below SMA',
+            'confidence': min(abs(deviation) / 10.0, 1.0)
+        }
+    
+    # Price significantly above average - sell signal
+    elif deviation > 3.0:  # 3% above SMA
+        return {
+            'action': 'sell',
+            'reason': f'Price {deviation:.2f}% above SMA',
+            'confidence': min(deviation / 10.0, 1.0)
+        }
+    
+    return {'action': 'hold', 'reason': 'Price near average'}
+
+async def breakout_strategy(symbol: str, current_price: float, market_data: dict) -> dict:
+    """Breakout strategy - trade on significant price movements"""
+    breakout_signal = detect_breakout(symbol, current_price)
+    
+    if breakout_signal == 'buy':
+        return {
+            'action': 'buy',
+            'reason': 'Upward breakout detected',
+            'confidence': 0.8
+        }
+    elif breakout_signal == 'sell':
+        return {
+            'action': 'sell',
+            'reason': 'Downward breakout detected',
+            'confidence': 0.8
+        }
+    
+    return {'action': 'hold', 'reason': 'No breakout detected'}
+
+async def execute_trade_action(user_id: str, user_data: dict, strategy: dict, action: dict, current_price: float, current_position: dict):
+    """Execute the recommended trade action"""
+    try:
+        action_type = action.get('action')
+        if action_type == 'hold':
+            return
+        
+        symbol = strategy['symbol']
+        strategy_budget = strategy['budget']
+        confidence = action.get('confidence', 0.5)
+        
+        # Risk management checks
+        auto_trading = user_data.get('auto_trading', {})
+        stop_loss = auto_trading.get('stop_loss', 0.1)  # 10% default
+        take_profit = auto_trading.get('take_profit', 0.2)  # 20% default
+        
+        # Check if we should exit existing position due to stop loss or take profit
+        if current_position['shares'] > 0:
+            avg_cost = current_position['invested'] / current_position['shares'] if current_position['shares'] > 0 else 0
+            current_value = current_position['shares'] * current_price
+            gain_loss_percent = ((current_value - current_position['invested']) / current_position['invested']) * 100 if current_position['invested'] > 0 else 0
+            
+            # Stop loss triggered
+            if gain_loss_percent <= -stop_loss * 100:
+                await execute_sell_order(user_id, user_data, symbol, current_position['shares'], current_price, 'Stop Loss')
+                return
+            
+            # Take profit triggered
+            if gain_loss_percent >= take_profit * 100:
+                await execute_sell_order(user_id, user_data, symbol, current_position['shares'], current_price, 'Take Profit')
+                return
+        
+        # Execute new trade based on strategy signal
+        if action_type == 'buy':
+            # Calculate position size based on confidence and available budget
+            available_budget = min(strategy_budget, user_data.get('wallet', 0))
+            position_size = available_budget * confidence * 0.5  # Use up to 50% of budget per trade
+            
+            if position_size >= 100:  # Minimum trade size
+                await execute_buy_order(user_id, user_data, symbol, position_size, current_price, action.get('reason', ''))
+        
+        elif action_type == 'sell' and current_position['shares'] > 0:
+            # Sell portion based on confidence
+            sell_ratio = confidence * 0.5  # Sell up to 50% based on confidence
+            shares_to_sell = current_position['shares'] * sell_ratio
+            
+            if shares_to_sell > 0:
+                await execute_sell_order(user_id, user_data, symbol, shares_to_sell, current_price, action.get('reason', ''))
+    
+    except Exception as e:
+        print(f"Error executing trade action: {e}")
+
+async def execute_buy_order(user_id: str, user_data: dict, symbol: str, amount: float, price: float, reason: str):
+    """Execute a buy order"""
+    try:
+        if user_data['wallet'] < amount:
+            return  # Insufficient funds
+        
+        shares = amount / price
+        
+        # Update user data
+        user_data['wallet'] -= amount
+        
+        if symbol not in user_data['stocks']:
+            user_data['stocks'][symbol] = {'invested': 0.0, 'shares': 0.0}
+        
+        user_data['stocks'][symbol]['invested'] += amount
+        user_data['stocks'][symbol]['shares'] += shares
+        
+        # Update analytics
+        if 'analytics' not in user_data:
+            user_data['analytics'] = {'total_spent': 0, 'trading_history': []}
+        
+        user_data['analytics']['total_spent'] += amount
+        user_data['analytics']['trading_history'].append({
+            'type': 'AUTO_BUY',
+            'symbol': symbol,
+            'amount': amount,
+            'price': price,
+            'shares': shares,
+            'reason': reason,
+            'timestamp': datetime.utcnow().isoformat()
+        })
+        
+        # Keep only last 50 trades
+        if len(user_data['analytics']['trading_history']) > 50:
+            user_data['analytics']['trading_history'] = user_data['analytics']['trading_history'][-50:]
+        
+        # Save to database
+        update_user_data(user_id, user_data)
+        
+        print(f"AUTO_BUY executed for user {user_id}: {shares:.4f} shares of {symbol} at ${price:.2f} (${amount:.2f}) - {reason}")
+    
+    except Exception as e:
+        print(f"Error executing buy order: {e}")
+
+async def execute_sell_order(user_id: str, user_data: dict, symbol: str, shares: float, price: float, reason: str):
+    """Execute a sell order"""
+    try:
+        if symbol not in user_data['stocks'] or user_data['stocks'][symbol]['shares'] < shares:
+            return  # Insufficient shares
+        
+        sale_value = shares * price
+        stock_info = user_data['stocks'][symbol]
+        
+        # Calculate proportional investment to remove
+        total_shares = stock_info['shares']
+        proportion = shares / total_shares
+        invested_part = stock_info['invested'] * proportion
+        
+        # Update user data
+        user_data['wallet'] += sale_value
+        stock_info['shares'] -= shares
+        stock_info['invested'] -= invested_part
+        
+        # Remove stock if no shares left
+        if stock_info['shares'] <= 0.0001:
+            del user_data['stocks'][symbol]
+        
+        # Update analytics
+        if 'analytics' not in user_data:
+            user_data['analytics'] = {'total_earned': 0, 'trading_history': []}
+        
+        user_data['analytics']['total_earned'] += sale_value
+        user_data['analytics']['trading_history'].append({
+            'type': 'AUTO_SELL',
+            'symbol': symbol,
+            'amount': sale_value,
+            'price': price,
+            'shares': shares,
+            'gain_loss': sale_value - invested_part,
+            'reason': reason,
+            'timestamp': datetime.utcnow().isoformat()
+        })
+        
+        # Keep only last 50 trades
+        if len(user_data['analytics']['trading_history']) > 50:
+            user_data['analytics']['trading_history'] = user_data['analytics']['trading_history'][-50:]
+        
+        # Save to database
+        update_user_data(user_id, user_data)
+        
+        gain_loss = sale_value - invested_part
+        print(f"AUTO_SELL executed for user {user_id}: {shares:.4f} shares of {symbol} at ${price:.2f} (${sale_value:.2f}, P&L: ${gain_loss:+.2f}) - {reason}")
+    
+    except Exception as e:
+        print(f"Error executing sell order: {e}")
+
 
 
 @bot.tree.command(name="hello", description="Say hello with a slash command!")
@@ -4807,6 +5171,7 @@ async def on_ready():
             print(f"Global sync failed: {e}")
         apply_fd_interest.start()
         stock_tracking_loop.start()
+        automated_trading_loop.start()
         print(f"Bot is ready. Logged in as {bot.user}")
     asyncio.create_task(sync_and_start())
 
