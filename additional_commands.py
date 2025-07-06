@@ -12,6 +12,7 @@ import os
 import asyncio
 import random
 from typing import Dict, List, Optional
+from timezone_fix import get_utc_now, parse_datetime_safe, datetime_to_iso, calculate_time_difference
 
 def setup_additional_commands(bot, get_user_data_func, update_user_data_func, db_ref):
     """Setup additional missing commands"""
@@ -52,10 +53,10 @@ def setup_additional_commands(bot, get_user_data_func, update_user_data_func, db
             )
             
             if 'owner_time' in nft:
-                owned_since = datetime.fromisoformat(nft['owner_time'])
+                owned_since = parse_datetime_safe(nft['owner_time'])
                 embed.add_field(
                     name="🕒 Owned Since",
-                    value=owned_since.strftime("%B %d, %Y"),
+                    value=owned_since.strftime("%B %d, %Y") if owned_since else "Unknown",
                     inline=True
                 )
             
@@ -166,7 +167,7 @@ def setup_additional_commands(bot, get_user_data_func, update_user_data_func, db
                 'current_pool': 0,
                 'ticket_price': 100,
                 'participants': {},
-                'next_draw': (datetime.utcnow() + timedelta(days=7)).isoformat(),
+                'next_draw': datetime_to_iso(get_utc_now() + timedelta(days=7)),
                 'total_tickets': 0
             }
             
@@ -196,10 +197,10 @@ def setup_additional_commands(bot, get_user_data_func, update_user_data_func, db
                     inline=True
                 )
                 
-                next_draw = datetime.fromisoformat(lottery_data['next_draw'])
+                next_draw = parse_datetime_safe(lottery_data['next_draw'])
                 embed.add_field(
                     name="⏰ Next Draw",
-                    value=f"<t:{int(next_draw.timestamp())}:F>",
+                    value=f"<t:{int(next_draw.timestamp())}:F>" if next_draw else "TBD",
                     inline=False
                 )
                 
@@ -390,7 +391,7 @@ def setup_additional_commands(bot, get_user_data_func, update_user_data_func, db
                 'description': f"A {rarity.lower()} NFT given by admin",
                 'level': 1,
                 'type': 'admin_gift',
-                'owner_time': datetime.utcnow().isoformat(),
+                'owner_time': datetime_to_iso(get_utc_now()),
                 'stats': {
                     'power': random.randint(1, 100),
                     'luck': random.randint(1, 100)
@@ -452,7 +453,7 @@ def setup_additional_commands(bot, get_user_data_func, update_user_data_func, db
                 'current_pool': 0,
                 'ticket_price': 100,
                 'participants': {},
-                'next_draw': (datetime.utcnow() + timedelta(days=7)).isoformat(),
+                'next_draw': datetime_to_iso(get_utc_now() + timedelta(days=7)),
                 'total_tickets': 0,
                 'last_winner': winner_id,
                 'last_prize': prize

@@ -54,6 +54,7 @@ try:
     from features.premium_economy import setup_premium_economy
     from missing_commands_fix import setup_missing_commands
     from additional_commands import setup_additional_commands
+    from timezone_fix import get_utc_now, parse_datetime_safe, datetime_to_iso, calculate_time_difference
     print("✅ All feature modules imported successfully")
 except ImportError as e:
     print(f"❌ Error importing feature modules: {e}")
@@ -692,17 +693,18 @@ async def process_dividends():
                     last_dividend = dividend_tracker.get(symbol, {}).get('last_dividend')
                     if not last_dividend:
                         # First time, set the tracker
-                        dividend_tracker.setdefault(symbol, {})['last_dividend'] = datetime.utcnow().isoformat()
+                        dividend_tracker.setdefault(symbol, {})['last_dividend'] = datetime_to_iso(get_utc_now())
                         continue
                     
-                    last_dividend_date = datetime.fromisoformat(last_dividend)
-                    if (datetime.utcnow() - last_dividend_date).days >= 7:
+                    last_dividend_date = parse_datetime_safe(last_dividend)
+                    current_time = get_utc_now()
+                    if last_dividend_date and calculate_time_difference(last_dividend_date, current_time).days >= 7:
                         # Pay dividend
                         dividend_rate = dividend_stocks[symbol]
                         dividend_amount = shares * dividend_rate * 100  # Assume $100 per share base
                         
                         user_data['wallet'] += dividend_amount
-                        dividend_tracker[symbol]['last_dividend'] = datetime.utcnow().isoformat()
+                        dividend_tracker[symbol]['last_dividend'] = datetime_to_iso(current_time)
                         dividend_tracker[symbol]['total_received'] = dividend_tracker[symbol].get('total_received', 0) + dividend_amount
                         
                         user_data['dividend_tracker'] = dividend_tracker
@@ -718,7 +720,7 @@ async def reset_daily_counters():
     """Reset daily counters for challenges and limits"""
     try:
         all_users = db.reference('users').get() or {}
-        today = datetime.utcnow().date().isoformat()
+        today = get_utc_now().date().isoformat()
         
         for user_id, user_data in all_users.items():
             gambling = user_data.get('gambling', {})
@@ -741,16 +743,20 @@ async def reset_daily_counters():
 async def salary(ctx):
     user_id = ctx.author.id
     data = get_user_data(user_id)
-    now = datetime.utcnow()
+    now = get_utc_now()
 
     if data['last_salary_time']:
-        last_time = datetime.fromisoformat(data['last_salary_time'])
-        if now - last_time < timedelta(hours=12):
-            remaining = timedelta(hours=12) - (now - last_time)
-            await ctx.send(f"You already claimed your salary. Try again in {remaining}.")
-            return
-        if now - last_time <= timedelta(hours=24):
-            data['streak'] += 1
+        last_time = parse_datetime_safe(data['last_salary_time'])
+        if last_time:
+            time_diff = calculate_time_difference(last_time, now)
+            if time_diff < timedelta(hours=12):
+                remaining = timedelta(hours=12) - time_diff
+                await ctx.send(f"You already claimed your salary. Try again in {remaining}.")
+                return
+            if time_diff <= timedelta(hours=24):
+                data['streak'] += 1
+            else:
+                data['streak'] = 1
         else:
             data['streak'] = 1
     else:
@@ -760,7 +766,7 @@ async def salary(ctx):
     bonus = data['streak'] * 50
     total = base_salary + bonus
     data['wallet'] += total
-    data['last_salary_time'] = now.isoformat()
+    data['last_salary_time'] = datetime_to_iso(now)
     
     # Check achievements after salary claim
     try:
@@ -785,18 +791,21 @@ async def salary(ctx):
 async def apply_fd_interest():
     """Existing FD interest task"""
     all_data = load_data()
-    now = datetime.utcnow()
+    now = get_utc_now()
     for user_id, data in all_data.items():
         if data['bank'] > 0:
             last_bank_ts = data.get('bank_interest_timestamp')
             if last_bank_ts:
-                last_bank_ts = datetime.fromisoformat(last_bank_ts)
-                days = (now - last_bank_ts).days
+                last_bank_ts = parse_datetime_safe(last_bank_ts)
+                if last_bank_ts:
+                    days = calculate_time_difference(last_bank_ts, now).days
+                else:
+                    days = 1
             else:
                 days = 1
             if days > 0:
                 data['bank'] *= (1.01) ** days
-                data['bank_interest_timestamp'] = now.isoformat()
+                data['bank_interest_timestamp'] = datetime_to_iso(now)
     save_data(all_data)
 
 # Additional tasks would be imported from the original file...

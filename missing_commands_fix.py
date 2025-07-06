@@ -11,6 +11,7 @@ import json
 import os
 import asyncio
 from typing import Dict, List, Optional
+from timezone_fix import get_utc_now, parse_datetime_safe, datetime_to_iso, calculate_time_difference
 
 # Create data directory if it doesn't exist
 if not os.path.exists('data'):
@@ -175,8 +176,8 @@ def setup_missing_commands(bot, get_user_data_func, update_user_data_func, db_re
                 # Show earned achievements
                 achievement_list = []
                 for achievement_id, achievement in user_achievements.items():
-                    earned_date = datetime.fromisoformat(achievement['earned_at'])
-                    date_str = earned_date.strftime("%m/%d/%Y")
+                    earned_date = parse_datetime_safe(achievement['earned_at'])
+                    date_str = earned_date.strftime("%m/%d/%Y") if earned_date else "Unknown"
                     achievement_list.append(
                         f"{achievement['emoji']} **{achievement['name']}**\n"
                         f"   {achievement['description']}\n"
@@ -222,7 +223,7 @@ def setup_missing_commands(bot, get_user_data_func, update_user_data_func, db_re
             if 'first_investment' not in user_achievements and data.get('stocks'):
                 newly_earned.append('first_investment')
                 user_achievements['first_investment'] = {
-                    'earned_at': datetime.utcnow().isoformat(),
+                    'earned_at': datetime_to_iso(get_utc_now()),
                     'name': 'First Steps',
                     'description': 'Make your first stock investment',
                     'emoji': '🌱',
@@ -235,7 +236,7 @@ def setup_missing_commands(bot, get_user_data_func, update_user_data_func, db_re
             if 'net_worth_10k' not in user_achievements and net_worth >= 10000:
                 newly_earned.append('net_worth_10k')
                 user_achievements['net_worth_10k'] = {
-                    'earned_at': datetime.utcnow().isoformat(),
+                    'earned_at': datetime_to_iso(get_utc_now()),
                     'name': 'Rising Star',
                     'description': 'Reach $10,000 net worth',
                     'emoji': '⭐',
@@ -247,7 +248,7 @@ def setup_missing_commands(bot, get_user_data_func, update_user_data_func, db_re
             if 'net_worth_100k' not in user_achievements and net_worth >= 100000:
                 newly_earned.append('net_worth_100k')
                 user_achievements['net_worth_100k'] = {
-                    'earned_at': datetime.utcnow().isoformat(),
+                    'earned_at': datetime_to_iso(get_utc_now()),
                     'name': 'Wealthy Investor',
                     'description': 'Reach $100,000 net worth',
                     'emoji': '💎',
@@ -259,7 +260,7 @@ def setup_missing_commands(bot, get_user_data_func, update_user_data_func, db_re
             if 'net_worth_1m' not in user_achievements and net_worth >= 1000000:
                 newly_earned.append('net_worth_1m')
                 user_achievements['net_worth_1m'] = {
-                    'earned_at': datetime.utcnow().isoformat(),
+                    'earned_at': datetime_to_iso(get_utc_now()),
                     'name': 'Millionaire',
                     'description': 'Reach $1,000,000 net worth',
                     'emoji': '👑',
@@ -272,7 +273,7 @@ def setup_missing_commands(bot, get_user_data_func, update_user_data_func, db_re
             if 'streak_30' not in user_achievements and data.get('streak', 0) >= 30:
                 newly_earned.append('streak_30')
                 user_achievements['streak_30'] = {
-                    'earned_at': datetime.utcnow().isoformat(),
+                    'earned_at': datetime_to_iso(get_utc_now()),
                     'name': 'Dedicated Worker',
                     'description': 'Maintain 30-day salary streak',
                     'emoji': '🔥',
@@ -285,7 +286,7 @@ def setup_missing_commands(bot, get_user_data_func, update_user_data_func, db_re
             if 'diversified_portfolio' not in user_achievements and len(data.get('stocks', {})) >= 10:
                 newly_earned.append('diversified_portfolio')
                 user_achievements['diversified_portfolio'] = {
-                    'earned_at': datetime.utcnow().isoformat(),
+                    'earned_at': datetime_to_iso(get_utc_now()),
                     'name': 'Diversification Master',
                     'description': 'Own stocks in 10 different companies',
                     'emoji': '🎯',
@@ -298,7 +299,7 @@ def setup_missing_commands(bot, get_user_data_func, update_user_data_func, db_re
             if 'nft_collector' not in user_achievements and len(data.get('nfts', {})) >= 25:
                 newly_earned.append('nft_collector')
                 user_achievements['nft_collector'] = {
-                    'earned_at': datetime.utcnow().isoformat(),
+                    'earned_at': datetime_to_iso(get_utc_now()),
                     'name': 'NFT Collector',
                     'description': 'Own 25 NFTs',
                     'emoji': '🖼️',
@@ -372,8 +373,8 @@ def setup_missing_commands(bot, get_user_data_func, update_user_data_func, db_re
                 for transaction in recent_transactions:
                     amount = transaction['amount']
                     source = transaction['source']
-                    timestamp = datetime.fromisoformat(transaction['timestamp'])
-                    time_str = timestamp.strftime("%m/%d %H:%M")
+                    timestamp = parse_datetime_safe(transaction['timestamp'])
+                    time_str = timestamp.strftime("%m/%d %H:%M") if timestamp else "Unknown"
                     
                     emoji = "💚" if amount > 0 else "❤️"
                     transaction_text.append(f"{emoji} {amount:+,} from {source} ({time_str})")
@@ -411,11 +412,11 @@ def setup_missing_commands(bot, get_user_data_func, update_user_data_func, db_re
             
             # Check last claim time
             last_claim = data.get('last_gem_claim')
-            now = datetime.utcnow()
+            now = get_utc_now()
             
             if last_claim:
-                last_claim_time = datetime.fromisoformat(last_claim)
-                time_diff = now - last_claim_time
+                last_claim_time = parse_datetime_safe(last_claim)
+                time_diff = calculate_time_difference(last_claim_time, now)
                 
                 if time_diff.total_seconds() < 86400:  # 24 hours
                     remaining = timedelta(seconds=86400) - time_diff
@@ -441,14 +442,14 @@ def setup_missing_commands(bot, get_user_data_func, update_user_data_func, db_re
             gem_history.append({
                 'amount': total_gems,
                 'source': 'daily_login',
-                'timestamp': now.isoformat(),
+                'timestamp': datetime_to_iso(now),
                 'balance_after': data['gems']
             })
             
             if len(gem_history) > 50:
                 data['gem_history'] = gem_history[-50:]
             
-            data['last_gem_claim'] = now.isoformat()
+            data['last_gem_claim'] = datetime_to_iso(now)
             
             update_user_data_func(interaction.user.id, data)
             
@@ -536,11 +537,12 @@ def setup_missing_commands(bot, get_user_data_func, update_user_data_func, db_re
             
             # Check last claim
             last_claim = data.get('last_gem_claim')
-            now = datetime.utcnow()
+            now = get_utc_now()
             
             if last_claim:
-                last_claim_time = datetime.fromisoformat(last_claim)
-                if (now - last_claim_time).total_seconds() < 86400:
+                last_claim_time = parse_datetime_safe(last_claim)
+                time_diff = calculate_time_difference(last_claim_time, now)
+                if time_diff.total_seconds() < 86400:
                     await ctx.send("💎 You already claimed your daily gems! Come back tomorrow.")
                     return
             
@@ -551,7 +553,7 @@ def setup_missing_commands(bot, get_user_data_func, update_user_data_func, db_re
             
             data.setdefault('gems', 0)
             data['gems'] += total_gems
-            data['last_gem_claim'] = now.isoformat()
+            data['last_gem_claim'] = datetime_to_iso(now)
             update_user_data_func(ctx.author.id, data)
             
             await ctx.send(f"💎 You received **{total_gems}** gems! New balance: {data['gems']:,}")
