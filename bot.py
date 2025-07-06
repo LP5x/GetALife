@@ -1718,15 +1718,22 @@ async def salary(ctx):
     now = datetime.utcnow()
 
     if data['last_salary_time']:
-        last_time = datetime.fromisoformat(data['last_salary_time'])
-        if now - last_time < timedelta(hours=12):
-            remaining = timedelta(hours=12) - (now - last_time)
-            await ctx.send(f"You already claimed your salary. Try again in {remaining}.")
-            return
-        if now - last_time <= timedelta(hours=24):
-            data['streak'] += 1
-        else:
-            data['streak'] = 1  # Reset to 1 (current claim)
+        try:
+            last_time = datetime.fromisoformat(data['last_salary_time'])
+            # Ensure both datetimes are timezone-naive
+            if last_time.tzinfo is not None:
+                last_time = last_time.astimezone(timezone.utc).replace(tzinfo=None)
+            if now - last_time < timedelta(hours=12):
+                remaining = timedelta(hours=12) - (now - last_time)
+                await ctx.send(f"You already claimed your salary. Try again in {remaining}.")
+                return
+            if now - last_time <= timedelta(hours=24):
+                data['streak'] += 1
+            else:
+                data['streak'] = 1  # Reset to 1 (current claim)
+        except (ValueError, TypeError):
+            # If parsing fails, reset streak
+            data['streak'] = 1
     else:
         data['streak'] = 1  # First time claiming
 
@@ -1857,6 +1864,9 @@ async def create_fd_status_embed(user_id):
         mature_str = fd.get("matureTime")
         try:
             mature_time = datetime.fromisoformat(mature_str)
+            # Ensure both datetimes are timezone-naive
+            if mature_time.tzinfo is not None:
+                mature_time = mature_time.astimezone(timezone.utc).replace(tzinfo=None)
             days_left = max(0, (mature_time - now).days)
             hours_left = max(0, int((mature_time - now).total_seconds() / 3600)) % 24
             expected_payout = amount * ((1 + rate) ** duration)
@@ -2000,6 +2010,9 @@ def create_balance_embed_and_view(user_id):
             if mature_str:
                 try:
                     mature_time = datetime.fromisoformat(mature_str)
+                    # Ensure both datetimes are timezone-naive
+                    if mature_time.tzinfo is not None:
+                        mature_time = mature_time.astimezone(timezone.utc).replace(tzinfo=None)
                     if now >= mature_time:
                         matured_fds += 1
                 except:
@@ -5356,7 +5369,7 @@ async def portfolio(ctx):
 @tasks.loop(hours=24)
 async def apply_fd_interest():
     all_data = load_data()
-    now = datetime.now(timezone.utc)
+    now = datetime.utcnow()  # Use timezone-naive UTC
     for user_id, data in all_data.items():
         # FD interest: nothing to do, FDs are handled at creation/withdrawal now
         # This block is kept for compatibility and future logic if needed
@@ -5364,8 +5377,15 @@ async def apply_fd_interest():
         if data['bank'] > 0:
             last_bank_ts = data.get('bank_interest_timestamp')
             if last_bank_ts:
-                last_bank_ts = datetime.fromisoformat(last_bank_ts)
-                days = (now - last_bank_ts).days
+                try:
+                    last_bank_ts = datetime.fromisoformat(last_bank_ts)
+                    # Ensure both datetimes are timezone-naive
+                    if last_bank_ts.tzinfo is not None:
+                        last_bank_ts = last_bank_ts.astimezone(timezone.utc).replace(tzinfo=None)
+                    days = (now - last_bank_ts).days
+                except (ValueError, TypeError):
+                    # If parsing fails, default to 1 day
+                    days = 1
             else:
                 days = 1
             if days > 0:
@@ -5381,14 +5401,21 @@ async def salary_slash(interaction: discord.Interaction):
         data = get_user_data(user_id)
         now = datetime.utcnow()
         if data['last_salary_time']:
-            last_time = datetime.fromisoformat(data['last_salary_time'])
-            if now - last_time < timedelta(hours=12):
-                remaining = timedelta(hours=12) - (now - last_time)
-                await interaction.response.send_message(f"You already claimed your salary. Try again in {remaining}.", ephemeral=True)
-                return
-            if now - last_time <= timedelta(hours=24):
-                data['streak'] += 1
-            else:
+            try:
+                last_time = datetime.fromisoformat(data['last_salary_time'])
+                # Ensure both datetimes are timezone-naive
+                if last_time.tzinfo is not None:
+                    last_time = last_time.astimezone(timezone.utc).replace(tzinfo=None)
+                if now - last_time < timedelta(hours=12):
+                    remaining = timedelta(hours=12) - (now - last_time)
+                    await interaction.response.send_message(f"You already claimed your salary. Try again in {remaining}.", ephemeral=True)
+                    return
+                if now - last_time <= timedelta(hours=24):
+                    data['streak'] += 1
+                else:
+                    data['streak'] = 0
+            except (ValueError, TypeError):
+                # If parsing fails, reset streak
                 data['streak'] = 0
         else:
             data['streak'] = 0
