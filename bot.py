@@ -446,16 +446,18 @@ class HelpView(ui.View):
                     "`!auto_trading` - Access automation system\n"
                     "`!add_strategy <symbol> <budget> <type>` - Add AI strategy\n"
                     "`!toggle_trading` - Enable/disable automation\n"
+                    "`!set_risk <stop%> <profit%>` - Configure risk management\n"
                     "**Types:** momentum, mean_reversion, breakout"
                 ),
                 inline=False
             ).add_field(
-                name="📈 Popular Stocks & Features",
+                name="📈 Advanced Trading Features",
                 value=(
-                    "**Tech:** AAPL, GOOGL, MSFT, TSLA, NVDA\n"
+                    "**Tech Stocks:** AAPL, GOOGL, MSFT, TSLA, NVDA\n"
                     "**Finance:** JPM, BAC, WFC, GS\n"
                     "• Real-time market data & AI-powered strategies\n"
-                    "• Risk management with stop-loss & take-profit"
+                    "• Advanced technical indicators (RSI, MACD, Bollinger)\n"
+                    "• Dynamic risk management & position sizing"
                 ),
                 inline=False
             ),
@@ -3194,15 +3196,16 @@ async def auto_trading_command(ctx):
             inline=False
         )
     
-    embed.add_field(
-        name="🚀 Commands",
-        value=(
-            "`!add_strategy <symbol> <budget> <type>` - Add strategy\n"
-            "`!toggle_trading` - Enable/disable trading\n"
-            "Types: momentum, mean_reversion, breakout"
-        ),
-        inline=False
-    )
+        embed.add_field(
+            name="🚀 Commands",
+            value=(
+                "`!add_strategy <symbol> <budget> <type>` - Add strategy\n"
+                "`!toggle_trading` - Enable/disable trading\n"
+                "`!set_risk <stop%> <profit%>` - Configure risk management\n"
+                "**Types:** momentum, mean_reversion, breakout"
+            ),
+            inline=False
+        )
     
     await ctx.send(embed=embed)
 
@@ -3279,6 +3282,57 @@ async def toggle_trading_command(ctx):
     status = "enabled" if auto_trading["enabled"] else "disabled"
     emoji = "🟢" if auto_trading["enabled"] else "🔴"
     await ctx.send(f"{emoji} Automated trading {status}!")
+
+@bot.command(name="set_risk", aliases=["setrisk", "risk_management"])
+async def set_risk_command(ctx, stop_loss: str = None, take_profit: str = None):
+    """Set risk management parameters for automated trading"""
+    if not stop_loss or not take_profit:
+        await ctx.send("❌ Usage: `!set_risk <stop_loss%> <take_profit%>`\nExample: `!set_risk 5 15` (5% stop loss, 15% take profit)")
+        return
+    
+    try:
+        stop_loss_val = float(stop_loss)
+        take_profit_val = float(take_profit)
+        
+        # Validate ranges
+        if not (0 < stop_loss_val <= 100):
+            await ctx.send("❌ Stop loss must be between 0% and 100%!")
+            return
+        if not (0 < take_profit_val <= 100):
+            await ctx.send("❌ Take profit must be between 0% and 100%!")
+            return
+        
+        # Update user data
+        data = get_user_data(ctx.author.id)
+        auto_trading = data.setdefault("auto_trading", {})
+        auto_trading["stop_loss"] = stop_loss_val / 100  # Convert to fraction
+        auto_trading["take_profit"] = take_profit_val / 100  # Convert to fraction
+        update_user_data(ctx.author.id, data)
+        
+        embed = discord.Embed(
+            title="✅ Risk Management Updated",
+            description="Your automated trading risk parameters have been configured",
+            color=discord.Color.green()
+        )
+        
+        embed.add_field(
+            name="📊 New Settings",
+            value=f"📉 **Stop Loss:** {stop_loss_val}%\n📈 **Take Profit:** {take_profit_val}%",
+            inline=False
+        )
+        
+        embed.add_field(
+            name="💡 Info",
+            value="These settings apply to all your automated trading strategies",
+            inline=False
+        )
+        
+        await ctx.send(embed=embed)
+        
+    except ValueError:
+        await ctx.send("❌ Please enter valid numbers for stop loss and take profit percentages!")
+    except Exception as e:
+        await ctx.send(f"❌ Error updating risk management: {str(e)}")
 
 @bot.command(name="gambling_stats", aliases=["gamblingstats", "casinostats"])
 async def gambling_stats_command(ctx):
@@ -5282,6 +5336,49 @@ async def toggle_trading_slash(interaction: discord.Interaction):
     
     status = "enabled" if auto_trading["enabled"] else "disabled"
     await interaction.response.send_message(f"🤖 Automated trading {status}!", ephemeral=True)
+
+@bot.tree.command(name="set_risk", description="Set risk management parameters for automated trading")
+@app_commands.describe(stop_loss="Stop loss percentage (e.g., 5 for 5%)", take_profit="Take profit percentage (e.g., 15 for 15%)")
+async def set_risk_slash(interaction: discord.Interaction, stop_loss: float, take_profit: float):
+    """Slash command to set risk management parameters"""
+    try:
+        # Validate ranges
+        if not (0 < stop_loss <= 100):
+            await interaction.response.send_message("❌ Stop loss must be between 0% and 100%!", ephemeral=True)
+            return
+        if not (0 < take_profit <= 100):
+            await interaction.response.send_message("❌ Take profit must be between 0% and 100%!", ephemeral=True)
+            return
+        
+        # Update user data
+        data = get_user_data(interaction.user.id)
+        auto_trading = data.setdefault("auto_trading", {})
+        auto_trading["stop_loss"] = stop_loss / 100  # Convert to fraction
+        auto_trading["take_profit"] = take_profit / 100  # Convert to fraction
+        update_user_data(interaction.user.id, data)
+        
+        embed = discord.Embed(
+            title="✅ Risk Management Updated",
+            description="Your automated trading risk parameters have been configured",
+            color=discord.Color.green()
+        )
+        
+        embed.add_field(
+            name="📊 New Settings",
+            value=f"📉 **Stop Loss:** {stop_loss}%\n📈 **Take Profit:** {take_profit}%",
+            inline=False
+        )
+        
+        embed.add_field(
+            name="💡 Info",
+            value="These settings apply to all your automated trading strategies",
+            inline=False
+        )
+        
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+        
+    except Exception as e:
+        await interaction.response.send_message(f"❌ Error updating risk management: {str(e)}", ephemeral=True)
 
 @bot.tree.command(name="gambling_stats", description="View your gambling statistics")
 async def gambling_stats_slash(interaction: discord.Interaction):
