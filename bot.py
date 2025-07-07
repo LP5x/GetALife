@@ -7005,6 +7005,393 @@ async def guild_deposit(interaction: discord.Interaction, amount: float):
         await interaction.response.send_message("❌ Error processing!", ephemeral=True)
         print(f"Guild deposit error: {e}")
 
+# ============ SERVER BANK SYSTEM ============
+
+@bot.tree.command(name="serverbank", description="View the server's bank balance")
+async def serverbank_slash(interaction: discord.Interaction):
+    """View server bank balance"""
+    try:
+        guild_ref = db.reference(f'guilds/{interaction.guild.id}')
+        guild_data = guild_ref.get() or {'serverbank': 0, 'contributors': {}}
+        
+        serverbank_balance = guild_data.get('serverbank', 0)
+        contributors = guild_data.get('contributors', {})
+        
+        embed = discord.Embed(
+            title="🏛️ Server Bank",
+            description=f"**Current Balance:** ${serverbank_balance:,.2f}",
+            color=discord.Color.blue()
+        )
+        
+        if contributors:
+            top_contributors = sorted(contributors.items(), key=lambda x: x[1], reverse=True)[:5]
+            contributor_list = []
+            
+            for user_id, amount in top_contributors:
+                try:
+                    user = interaction.guild.get_member(int(user_id))
+                    if user:
+                        contributor_list.append(f"• {user.display_name}: ${amount:,.2f}")
+                    else:
+                        contributor_list.append(f"• Unknown User: ${amount:,.2f}")
+                except:
+                    contributor_list.append(f"• Unknown User: ${amount:,.2f}")
+            
+            if contributor_list:
+                embed.add_field(
+                    name="🏆 Top Contributors",
+                    value="\n".join(contributor_list),
+                    inline=False
+                )
+        
+        total_contributors = len(contributors)
+        total_deposited = sum(contributors.values())
+        
+        embed.add_field(
+            name="📊 Statistics",
+            value=f"**Total Contributors:** {total_contributors}\n**Total Deposited:** ${total_deposited:,.2f}",
+            inline=True
+        )
+        
+        embed.set_footer(text="Use /serverbank_deposit to contribute • Admin commands available")
+        
+        await interaction.response.send_message(embed=embed)
+        
+    except Exception as e:
+        await interaction.response.send_message("❌ Error loading server bank!", ephemeral=True)
+        print(f"Serverbank error: {e}")
+
+@bot.command(aliases=['sb', 'sbank'])
+async def serverbank_prefix(ctx):
+    """Prefix version of serverbank command"""
+    try:
+        guild_ref = db.reference(f'guilds/{ctx.guild.id}')
+        guild_data = guild_ref.get() or {'serverbank': 0, 'contributors': {}}
+        
+        serverbank_balance = guild_data.get('serverbank', 0)
+        contributors = guild_data.get('contributors', {})
+        
+        embed = discord.Embed(
+            title="🏛️ Server Bank",
+            description=f"**Current Balance:** ${serverbank_balance:,.2f}",
+            color=discord.Color.blue()
+        )
+        
+        if contributors:
+            top_contributors = sorted(contributors.items(), key=lambda x: x[1], reverse=True)[:5]
+            contributor_list = []
+            
+            for user_id, amount in top_contributors:
+                try:
+                    user = ctx.guild.get_member(int(user_id))
+                    if user:
+                        contributor_list.append(f"• {user.display_name}: ${amount:,.2f}")
+                    else:
+                        contributor_list.append(f"• Unknown User: ${amount:,.2f}")
+                except:
+                    contributor_list.append(f"• Unknown User: ${amount:,.2f}")
+            
+            if contributor_list:
+                embed.add_field(
+                    name="🏆 Top Contributors",
+                    value="\n".join(contributor_list),
+                    inline=False
+                )
+        
+        total_contributors = len(contributors)
+        total_deposited = sum(contributors.values())
+        
+        embed.add_field(
+            name="📊 Statistics",
+            value=f"**Total Contributors:** {total_contributors}\n**Total Deposited:** ${total_deposited:,.2f}",
+            inline=True
+        )
+        
+        embed.set_footer(text="Use !serverbank_deposit to contribute • Admin commands available")
+        
+        await ctx.send(embed=embed)
+        
+    except Exception as e:
+        await ctx.send("❌ Error loading server bank!")
+        print(f"Serverbank prefix error: {e}")
+
+@bot.tree.command(name="serverbank_deposit", description="Deposit money to the server bank")
+@app_commands.describe(amount="Amount to deposit")
+async def serverbank_deposit_slash(interaction: discord.Interaction, amount: str):
+    """Deposit to server bank"""
+    try:
+        parsed_amount = parse_amount(amount)
+        if parsed_amount <= 0:
+            await interaction.response.send_message("❌ Amount must be positive!", ephemeral=True)
+            return
+            
+        data = get_user_data(interaction.user.id)
+        if data['wallet'] < parsed_amount:
+            await interaction.response.send_message(f"❌ Insufficient funds! You have ${data['wallet']:,.2f}", ephemeral=True)
+            return
+        
+        # Deduct from user wallet
+        data['wallet'] -= parsed_amount
+        data.setdefault('social', {}).setdefault('serverbank_contributions', 0)
+        data['social']['serverbank_contributions'] += parsed_amount
+        update_user_data(interaction.user.id, data)
+        
+        # Update server bank
+        guild_ref = db.reference(f'guilds/{interaction.guild.id}')
+        guild_data = guild_ref.get() or {'serverbank': 0, 'contributors': {}}
+        guild_data['serverbank'] = guild_data.get('serverbank', 0) + parsed_amount
+        guild_data['contributors'][str(interaction.user.id)] = guild_data['contributors'].get(str(interaction.user.id), 0) + parsed_amount
+        guild_ref.set(guild_data)
+        
+        embed = discord.Embed(
+            title="🏛️ Server Bank Deposit Successful",
+            description=f"You deposited ${parsed_amount:,.2f} to the server bank!",
+            color=discord.Color.green()
+        )
+        embed.add_field(name='Server Bank Balance', value=f"${guild_data['serverbank']:,.2f}", inline=True)
+        embed.add_field(name='Your Total Contributions', value=f"${data['social']['serverbank_contributions']:,.2f}", inline=True)
+        embed.add_field(name='Your Remaining Wallet', value=f"${data['wallet']:,.2f}", inline=True)
+        
+        await interaction.response.send_message(embed=embed)
+        
+    except ValueError as e:
+        await interaction.response.send_message(f"❌ Invalid amount format! Use numbers or k/m/b/t suffixes (e.g., 5k, 2.5m)", ephemeral=True)
+    except Exception as e:
+        await interaction.response.send_message("❌ Error processing deposit!", ephemeral=True)
+        print(f"Serverbank deposit error: {e}")
+
+@bot.command(aliases=['sbd', 'sbdeposit'])
+async def serverbank_deposit_prefix(ctx, amount):
+    """Prefix version of serverbank deposit"""
+    try:
+        parsed_amount = parse_amount(amount)
+        if parsed_amount <= 0:
+            await ctx.send("❌ Amount must be positive!")
+            return
+            
+        data = get_user_data(ctx.author.id)
+        if data['wallet'] < parsed_amount:
+            await ctx.send(f"❌ Insufficient funds! You have ${data['wallet']:,.2f}")
+            return
+        
+        # Deduct from user wallet
+        data['wallet'] -= parsed_amount
+        data.setdefault('social', {}).setdefault('serverbank_contributions', 0)
+        data['social']['serverbank_contributions'] += parsed_amount
+        update_user_data(ctx.author.id, data)
+        
+        # Update server bank
+        guild_ref = db.reference(f'guilds/{ctx.guild.id}')
+        guild_data = guild_ref.get() or {'serverbank': 0, 'contributors': {}}
+        guild_data['serverbank'] = guild_data.get('serverbank', 0) + parsed_amount
+        guild_data['contributors'][str(ctx.author.id)] = guild_data['contributors'].get(str(ctx.author.id), 0) + parsed_amount
+        guild_ref.set(guild_data)
+        
+        embed = discord.Embed(
+            title="🏛️ Server Bank Deposit Successful",
+            description=f"You deposited ${parsed_amount:,.2f} to the server bank!",
+            color=discord.Color.green()
+        )
+        embed.add_field(name='Server Bank Balance', value=f"${guild_data['serverbank']:,.2f}", inline=True)
+        embed.add_field(name='Your Total Contributions', value=f"${data['social']['serverbank_contributions']:,.2f}", inline=True)
+        embed.add_field(name='Your Remaining Wallet', value=f"${data['wallet']:,.2f}", inline=True)
+        
+        await ctx.send(embed=embed)
+        
+    except ValueError as e:
+        await ctx.send(f"❌ Invalid amount format! Use numbers or k/m/b/t suffixes (e.g., 5k, 2.5m)")
+    except Exception as e:
+        await ctx.send("❌ Error processing deposit!")
+        print(f"Serverbank deposit prefix error: {e}")
+
+@bot.tree.command(name="serverbank_withdraw", description="[Admin] Withdraw money from the server bank")
+@app_commands.describe(amount="Amount to withdraw")
+async def serverbank_withdraw_slash(interaction: discord.Interaction, amount: str):
+    """Admin command to withdraw from server bank"""
+    if not is_admin(interaction):
+        await interaction.response.send_message("❌ You are not authorized to use this command.", ephemeral=True)
+        return
+        
+    try:
+        parsed_amount = parse_amount(amount)
+        if parsed_amount <= 0:
+            await interaction.response.send_message("❌ Amount must be positive!", ephemeral=True)
+            return
+            
+        guild_ref = db.reference(f'guilds/{interaction.guild.id}')
+        guild_data = guild_ref.get() or {'serverbank': 0, 'contributors': {}}
+        
+        if guild_data.get('serverbank', 0) < parsed_amount:
+            await interaction.response.send_message(f"❌ Insufficient server bank funds! Balance: ${guild_data.get('serverbank', 0):,.2f}", ephemeral=True)
+            return
+        
+        # Deduct from server bank
+        guild_data['serverbank'] -= parsed_amount
+        guild_ref.set(guild_data)
+        
+        # Add to admin's wallet
+        data = get_user_data(interaction.user.id)
+        data['wallet'] += parsed_amount
+        update_user_data(interaction.user.id, data)
+        
+        embed = discord.Embed(
+            title="🏛️ Server Bank Withdrawal Successful",
+            description=f"Withdrew ${parsed_amount:,.2f} from server bank to your wallet!",
+            color=discord.Color.orange()
+        )
+        embed.add_field(name='Remaining Server Bank', value=f"${guild_data['serverbank']:,.2f}", inline=True)
+        embed.add_field(name='Your Wallet', value=f"${data['wallet']:,.2f}", inline=True)
+        
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+        
+    except ValueError as e:
+        await interaction.response.send_message(f"❌ Invalid amount format! Use numbers or k/m/b/t suffixes (e.g., 5k, 2.5m)", ephemeral=True)
+    except Exception as e:
+        await interaction.response.send_message("❌ Error processing withdrawal!", ephemeral=True)
+        print(f"Serverbank withdraw error: {e}")
+
+@bot.command(aliases=['sbw', 'sbwithdraw'])
+async def serverbank_withdraw_prefix(ctx, amount):
+    """Admin prefix command to withdraw from server bank"""
+    if str(ctx.author.id) not in ADMIN_IDS:
+        await ctx.send("❌ You are not authorized to use this command.")
+        return
+        
+    try:
+        parsed_amount = parse_amount(amount)
+        if parsed_amount <= 0:
+            await ctx.send("❌ Amount must be positive!")
+            return
+            
+        guild_ref = db.reference(f'guilds/{ctx.guild.id}')
+        guild_data = guild_ref.get() or {'serverbank': 0, 'contributors': {}}
+        
+        if guild_data.get('serverbank', 0) < parsed_amount:
+            await ctx.send(f"❌ Insufficient server bank funds! Balance: ${guild_data.get('serverbank', 0):,.2f}")
+            return
+        
+        # Deduct from server bank
+        guild_data['serverbank'] -= parsed_amount
+        guild_ref.set(guild_data)
+        
+        # Add to admin's wallet
+        data = get_user_data(ctx.author.id)
+        data['wallet'] += parsed_amount
+        update_user_data(ctx.author.id, data)
+        
+        embed = discord.Embed(
+            title="🏛️ Server Bank Withdrawal Successful",
+            description=f"Withdrew ${parsed_amount:,.2f} from server bank to your wallet!",
+            color=discord.Color.orange()
+        )
+        embed.add_field(name='Remaining Server Bank', value=f"${guild_data['serverbank']:,.2f}", inline=True)
+        embed.add_field(name='Your Wallet', value=f"${data['wallet']:,.2f}", inline=True)
+        
+        await ctx.send(embed=embed)
+        
+    except ValueError as e:
+        await ctx.send(f"❌ Invalid amount format! Use numbers or k/m/b/t suffixes (e.g., 5k, 2.5m)")
+    except Exception as e:
+        await ctx.send("❌ Error processing withdrawal!")
+        print(f"Serverbank withdraw prefix error: {e}")
+
+@bot.tree.command(name="serverbank_pay", description="[Admin] Pay a user from the server bank")
+@app_commands.describe(user="User to pay", amount="Amount to pay")
+async def serverbank_pay_slash(interaction: discord.Interaction, user: discord.User, amount: str):
+    """Admin command to pay user from server bank"""
+    if not is_admin(interaction):
+        await interaction.response.send_message("❌ You are not authorized to use this command.", ephemeral=True)
+        return
+        
+    try:
+        parsed_amount = parse_amount(amount)
+        if parsed_amount <= 0:
+            await interaction.response.send_message("❌ Amount must be positive!", ephemeral=True)
+            return
+            
+        guild_ref = db.reference(f'guilds/{interaction.guild.id}')
+        guild_data = guild_ref.get() or {'serverbank': 0, 'contributors': {}}
+        
+        if guild_data.get('serverbank', 0) < parsed_amount:
+            await interaction.response.send_message(f"❌ Insufficient server bank funds! Balance: ${guild_data.get('serverbank', 0):,.2f}", ephemeral=True)
+            return
+        
+        # Deduct from server bank
+        guild_data['serverbank'] -= parsed_amount
+        guild_ref.set(guild_data)
+        
+        # Add to user's wallet
+        user_data = get_user_data(user.id)
+        user_data['wallet'] += parsed_amount
+        update_user_data(user.id, user_data)
+        
+        # Try to get Member object for mention formatting
+        member = interaction.guild.get_member(user.id) if interaction.guild else user
+        
+        embed = discord.Embed(
+            title="🏛️ Server Bank Payment Successful",
+            description=f"Paid ${parsed_amount:,.2f} from server bank to {member.mention if member else user.name}!",
+            color=discord.Color.green()
+        )
+        embed.add_field(name='Remaining Server Bank', value=f"${guild_data['serverbank']:,.2f}", inline=True)
+        embed.add_field(name='User\'s New Wallet', value=f"${user_data['wallet']:,.2f}", inline=True)
+        
+        await interaction.response.send_message(embed=embed)
+        
+    except ValueError as e:
+        await interaction.response.send_message(f"❌ Invalid amount format! Use numbers or k/m/b/t suffixes (e.g., 5k, 2.5m)", ephemeral=True)
+    except Exception as e:
+        await interaction.response.send_message("❌ Error processing payment!", ephemeral=True)
+        print(f"Serverbank pay error: {e}")
+
+@bot.command(aliases=['sbp', 'sbpay'])
+async def serverbank_pay_prefix(ctx, user: discord.User, amount):
+    """Admin prefix command to pay user from server bank"""
+    if str(ctx.author.id) not in ADMIN_IDS:
+        await ctx.send("❌ You are not authorized to use this command.")
+        return
+        
+    try:
+        parsed_amount = parse_amount(amount)
+        if parsed_amount <= 0:
+            await ctx.send("❌ Amount must be positive!")
+            return
+            
+        guild_ref = db.reference(f'guilds/{ctx.guild.id}')
+        guild_data = guild_ref.get() or {'serverbank': 0, 'contributors': {}}
+        
+        if guild_data.get('serverbank', 0) < parsed_amount:
+            await ctx.send(f"❌ Insufficient server bank funds! Balance: ${guild_data.get('serverbank', 0):,.2f}")
+            return
+        
+        # Deduct from server bank
+        guild_data['serverbank'] -= parsed_amount
+        guild_ref.set(guild_data)
+        
+        # Add to user's wallet
+        user_data = get_user_data(user.id)
+        user_data['wallet'] += parsed_amount
+        update_user_data(user.id, user_data)
+        
+        # Try to get Member object for mention formatting
+        member = ctx.guild.get_member(user.id) if ctx.guild else user
+        
+        embed = discord.Embed(
+            title="🏛️ Server Bank Payment Successful",
+            description=f"Paid ${parsed_amount:,.2f} from server bank to {member.mention if member else user.name}!",
+            color=discord.Color.green()
+        )
+        embed.add_field(name='Remaining Server Bank', value=f"${guild_data['serverbank']:,.2f}", inline=True)
+        embed.add_field(name='User\'s New Wallet', value=f"${user_data['wallet']:,.2f}", inline=True)
+        
+        await ctx.send(embed=embed)
+        
+    except ValueError as e:
+        await ctx.send(f"❌ Invalid amount format! Use numbers or k/m/b/t suffixes (e.g., 5k, 2.5m)")
+    except Exception as e:
+        await ctx.send("❌ Error processing payment!")
+        print(f"Serverbank pay prefix error: {e}")
+
 @bot.tree.command(name="copy_trade", description="Copy another user's trades")
 @app_commands.describe(user="User to copy")
 async def copy_trade(interaction: discord.Interaction, user: discord.User):
