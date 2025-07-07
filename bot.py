@@ -9370,7 +9370,8 @@ async def on_ready():
             print(f"Synced commands: {command_names}")
             
             # Optional: For faster testing, uncomment the line below and replace YOUR_GUILD_ID with your test server ID
-            # await bot.tree.sync(guild=discord.Object(id=YOUR_GUILD_ID))
+            await bot.tree.sync(guild=discord.Object(id=940506967741460521))
+            print(f"✅ Also synced commands to guild {940506967741460521} for immediate testing")
             
         except Exception as e:
             print(f"❌ Global sync failed: {e}")
