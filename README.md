@@ -64,6 +64,15 @@ A comprehensive Discord bot for financial simulation, stock trading, NFTs, casin
 - **Rewards**: Earn bonuses and recognition for accomplishments
 - **Social Features**: Compare achievements with other users
 
+### 💼 Jobs & Careers System
+- **4 Career Paths**: Stock Trader, NFT Artist, Banker, Professional Gambler
+- **Career Requirements**: Meet specific criteria based on your activity and progress
+- **Passive Income Bonuses**: Each career provides unique daily salary bonuses
+- **Activity Multipliers**: Enhanced profits for career-related activities
+- **Professional Benefits**: Trading fee reductions, interest boosts, casino limits
+- **Career Progression**: Track days active and unlock advanced benefits
+- **Career Switching**: Change careers for $5,000 after initial free selection
+
 ### 💎 Gems & Lootbox Shop
 - **Interactive Shop**: Browse lootboxes with advanced UI and navigation
 - **Multiple Tiers**: 7 lootbox types from Starter ($250) to Mythic ($50K)
@@ -171,6 +180,10 @@ A comprehensive Discord bot for financial simulation, stock trading, NFTs, casin
 - `!achievements` / `!achieve` / `!badges` - View your achievements
 - `!my_achievements` / `!myach` / `!mybadges` - Detailed achievement progress
 - `!achievement_info <name>` / `!achinfo` - Get info about specific achievement
+
+### 💼 Jobs & Careers Commands
+- `!choose_career <career>` / `!career` / `!setcareer` - Choose your career path
+- `!career_info` / `!careerinfo` / `!mycareer` - View your current career and benefits
 
 ### 💎 Gems & Lootbox Shop
 - `!shop` / `!store` / `!lootshop` - Browse interactive lootbox shop with advanced UI
@@ -375,6 +388,53 @@ Users can set personal risk management rules:
 !claim_free_box               # Weekly free boxes
 ```
 
+## 💼 Jobs & Careers System
+
+### Career Paths Available
+
+#### 📈 Stock Trader
+- **Requirements**: $10K+ net worth, 5+ completed trades
+- **Benefits**: 15% bonus on stock profits, 50% reduced trading fees, +$100 daily salary
+- **Ideal For**: Active stock market participants
+
+#### 🎨 NFT Artist
+- **Requirements**: 3+ NFTs owned, 100+ gems
+- **Benefits**: 20% better NFT rarity chances, 30% cheaper minting, +$75 daily salary
+- **Ideal For**: NFT collectors and creators
+
+#### 🏦 Banker
+- **Requirements**: $5K+ in bank, 2+ active FDs
+- **Benefits**: 50% better bank interest, +2% FD interest, +$150 daily salary
+- **Ideal For**: Conservative savers and investors
+
+#### 🎲 Professional Gambler
+- **Requirements**: 20+ casino games played, $1K+ gambling profit
+- **Benefits**: 2x casino betting limits, 10% lucky bonus chance, +$50 daily salary
+- **Ideal For**: High-stakes casino players
+
+### Career Management
+
+```bash
+# Choose your first career (free)
+!choose_career trader
+/choose_career nft_artist
+
+# View your current career
+!career_info
+/career_info
+
+# Switch careers ($5,000 fee)
+!choose_career banker
+```
+
+### Career Progression
+
+- **Initial Selection**: Free for your first career choice
+- **Career Switching**: $5,000 fee for subsequent changes
+- **Requirements Check**: Must meet all criteria before selection
+- **Benefits Integration**: Automatic application to relevant activities
+- **Progress Tracking**: Days active and career-specific achievements
+
 ## ⚙️ Configuration
 
 ### Bot Settings
@@ -424,6 +484,9 @@ Users can set personal risk management rules:
 **Previous Version**: 0.69.420-pre alpha
 
 ### Recent Updates
+- ✅ **Jobs & Careers System** - 4 career paths with requirements, benefits, and progression tracking
+- ✅ **Career Requirements** - Dynamic checking based on user stats and activity
+- ✅ **Career Benefits Integration** - Automatic bonuses for trading, banking, NFTs, and gambling
 - ✅ **Interactive Lootbox Shop** - Advanced UI with bulk purchasing, ROI calculator, and statistics
 - ✅ **Enhanced Lootbox System** - 7 tiers from Starter to Mythic with dual payment options
 - ✅ **Shop Statistics Dashboard** - Track purchase history and spending patterns
