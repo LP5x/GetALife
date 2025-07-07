@@ -1716,6 +1716,9 @@ def get_user_data(user_id):
         "streak": 0,
         # New features
         "nfts": {},  # {nft_id: {name, rarity, value, description, owner_time}}
+        "gems": 0,  # Gem currency for special purchases and rewards
+        "achievements": {},  # User achievements and progress
+        "last_gem_claim": None,  # Timestamp for daily gem claims
         "auto_trading": {
             "enabled": False,
             "strategies": [],
@@ -1728,7 +1731,8 @@ def get_user_data(user_id):
             "total_lost": 0,
             "games_played": 0,
             "last_daily_spin": None,
-            "vip_status": False
+            "vip_status": False,
+            "biggest_win": 0
         },
         "security": {
             "ip_hash": None,
@@ -1742,6 +1746,11 @@ def get_user_data(user_id):
             "best_investment": 0,
             "worst_investment": 0,
             "trading_history": []
+        },
+        "social": {
+            "guild_contributions": 0,
+            "serverbank_contributions": 0,
+            "copy_trades": []
         }
     }
 
@@ -6118,21 +6127,97 @@ async def withdraw_fd_slash(interaction: discord.Interaction, fd_number: int = N
 async def fd_status_slash(interaction: discord.Interaction):
     data = get_user_data(interaction.user.id)
     fds = data.get("fds", [])
-    if not fds or all(fd.get("isWithdrawn", False) for fd in fds):
-        await interaction.response.send_message("No active FDs.", ephemeral=True)
+    active_fds = [fd for fd in fds if not fd.get("isWithdrawn", False)]
+    
+    if not active_fds:
+        embed = discord.Embed(
+            title="📈 Your Fixed Deposits",
+            description="You don't have any active Fixed Deposits.",
+            color=discord.Color.orange()
+        )
+        embed.add_field(
+            name="🚀 Get Started",
+            value="Use `/deposit_fd <amount> [duration]` to create your first FD!",
+            inline=False
+        )
+        await interaction.response.send_message(embed=embed, ephemeral=True)
         return
+    
+    embed = discord.Embed(
+        title="📈 Your Fixed Deposits - Status",
+        description=f"You have **{len(active_fds)}** active Fixed Deposits",
+        color=discord.Color.blue()
+    )
+    
     now = datetime.utcnow()
-    lines = []
-    for i, fd in enumerate(fds):
-        if fd.get("isWithdrawn", False):
-            continue
-        mature_time = datetime.fromisoformat(fd["matureTime"])
-        days_left = max(0, (mature_time - now).days)
-        lines.append(f"FD#{i+1}: ${fd['amount']:.2f} | {fd['duration']}d @ {fd['interestRate']*100:.2f}%/d | {days_left}d left")
-    if lines:
-        await interaction.response.send_message("\n".join(lines), ephemeral=True)
-    else:
-        await interaction.response.send_message("No active FDs.", ephemeral=True)
+    total_invested = 0
+    total_matured_value = 0
+    matured_count = 0
+    fd_details = []
+    
+    for i, fd in enumerate(active_fds):
+        amount = fd.get("amount", 0)
+        duration = fd.get("duration", 7)
+        rate = fd.get("interestRate", fd.get("rate", 0.05))
+        mature_str = fd.get("matureTime")
+        
+        total_invested += amount
+        
+        try:
+            mature_time = datetime.fromisoformat(mature_str)
+            # Ensure both datetimes are timezone-naive
+            if mature_time.tzinfo is not None:
+                mature_time = mature_time.astimezone(timezone.utc).replace(tzinfo=None)
+            
+            days_left = max(0, (mature_time - now).days)
+            hours_left = max(0, int((mature_time - now).total_seconds() / 3600)) % 24
+            expected_payout = amount * ((1 + rate) ** duration)
+            
+            if now >= mature_time:
+                status = "✅ Matured!"
+                matured_count += 1
+                total_matured_value += expected_payout
+            else:
+                status = f"🕒 {days_left}d {hours_left}h left"
+            
+            # Find original FD index for withdrawal reference
+            original_index = next(j for j, original_fd in enumerate(fds) if original_fd is fd)
+            
+            fd_details.append(
+                f"**FD #{original_index + 1}** - ${amount:,.2f}\n"
+                f"📅 {duration}d @ {rate*100:.1f}%/day\n"
+                f"{status}\n"
+                f"🎯 Payout: ${expected_payout:,.2f}"
+            )
+            
+        except Exception as e:
+            # Handle legacy or corrupted FDs
+            original_index = next(j for j, original_fd in enumerate(fds) if original_fd is fd)
+            fd_details.append(f"**FD #{original_index + 1}** - ${amount:,.2f} (Legacy FD)")
+    
+    # Add FD details to embed (split into multiple fields if needed)
+    for i in range(0, len(fd_details), 3):
+        field_value = "\n\n".join(fd_details[i:i+3])
+        embed.add_field(
+            name=f"💼 Fixed Deposits {i+1}-{min(i+3, len(fd_details))}",
+            value=field_value,
+            inline=True
+        )
+    
+    # Add summary
+    embed.add_field(
+        name="📋 Summary",
+        value=(
+            f"💰 **Total Invested:** ${total_invested:,.2f}\n"
+            f"✅ **Matured FDs:** {matured_count}\n"
+            f"💵 **Matured Value:** ${total_matured_value:,.2f}\n"
+            f"🕒 **Active FDs:** {len(active_fds) - matured_count}"
+        ),
+        inline=False
+    )
+    
+    embed.set_footer(text="Use /withdraw_fd <number> to withdraw a specific FD • Use /deposit_fd to create new FDs")
+    await interaction.response.send_message(embed=embed, ephemeral=True)
 
 @bot.tree.command(name="stock", description="Get the current price of a stock symbol")
 @app_commands.describe(symbol="Stock symbol (e.g. AAPL)")
