@@ -34,451 +34,6 @@ intents.message_content = True
 intents.members = True  # Enable member intent for serverleaderboard
 bot = commands.Bot(command_prefix='!', intents=intents, help_command=None)
 
-# ==================== JOBS/CAREERS SYSTEM ====================
-
-CAREERS_DATA = {
-    "trader": {
-        "name": "📈 Stock Trader",
-        "description": "Master of the financial markets",
-        "emoji": "📈",
-        "benefits": {
-            "stock_profit_multiplier": 1.15,  # 15% bonus on stock profits
-            "trading_fee_reduction": 0.5,    # 50% reduced trading fees
-            "daily_bonus": 100               # Extra $100 daily salary
-        },
-        "requirements": {
-            "min_net_worth": 10000,
-            "min_trades": 5
-        },
-        "color": discord.Color.green()
-    },
-    "nft_artist": {
-        "name": "🎨 NFT Artist",
-        "description": "Creator of digital masterpieces",
-        "emoji": "🎨",
-        "benefits": {
-            "nft_rarity_boost": 0.2,          # 20% better rarity chances
-            "mint_cost_reduction": 0.3,       # 30% cheaper minting
-            "daily_bonus": 75                 # Extra $75 daily salary
-        },
-        "requirements": {
-            "min_nfts_owned": 3,
-            "min_gems": 100
-        },
-        "color": discord.Color.purple()
-    },
-    "banker": {
-        "name": "🏦 Banker",
-        "description": "Financial services expert",
-        "emoji": "🏦",
-        "benefits": {
-            "bank_interest_multiplier": 1.5,  # 50% better bank interest
-            "fd_interest_boost": 0.02,        # +2% FD interest
-            "daily_bonus": 150                # Extra $150 daily salary
-        },
-        "requirements": {
-            "min_bank_balance": 5000,
-            "min_fds": 2
-        },
-        "color": discord.Color.blue()
-    },
-    "gambler": {
-        "name": "🎲 Professional Gambler",
-        "description": "High-stakes risk taker",
-        "emoji": "🎲",
-        "benefits": {
-            "casino_limit_multiplier": 2.0,   # 2x betting limits
-            "lucky_bonus_chance": 0.1,        # 10% chance for lucky streaks
-            "daily_bonus": 50                 # Extra $50 daily salary
-        },
-        "requirements": {
-            "min_games_played": 20,
-            "min_gambling_profit": 1000
-        },
-        "color": discord.Color.red()
-    }
-}
-
-def check_career_requirements(user_data, career):
-    """Check if user meets requirements for a career"""
-    if career not in CAREERS_DATA:
-        return False, "Invalid career"
-    
-    requirements = CAREERS_DATA[career]["requirements"]
-    
-    # Calculate user stats
-    wallet = user_data.get('wallet', 0)
-    bank = user_data.get('bank', 0)
-    fd_value = sum(fd.get('amount', 0) for fd in user_data.get('fds', []) if not fd.get('isWithdrawn', False))
-    stock_value = sum(stock.get('invested', 0) for stock in user_data.get('stocks', {}).values())
-    nft_value = sum(nft.get('value', 0) for nft in user_data.get('nfts', {}).values())
-    net_worth = wallet + bank + fd_value + stock_value + nft_value
-    
-    nfts_owned = len(user_data.get('nfts', {}))
-    gems = user_data.get('gems', 0)
-    trades_count = len(user_data.get('analytics', {}).get('trading_history', []))
-    fds_count = len([fd for fd in user_data.get('fds', []) if not fd.get('isWithdrawn', False)])
-    gambling_stats = user_data.get('gambling', {})
-    games_played = gambling_stats.get('games_played', 0)
-    gambling_profit = gambling_stats.get('total_won', 0) - gambling_stats.get('total_lost', 0)
-    
-    # Check each requirement
-    for req, value in requirements.items():
-        if req == "min_net_worth" and net_worth < value:
-            return False, f"Need ${value:,} net worth (you have ${net_worth:,.2f})"
-        elif req == "min_trades" and trades_count < value:
-            return False, f"Need {value} completed trades (you have {trades_count})"
-        elif req == "min_nfts_owned" and nfts_owned < value:
-            return False, f"Need {value} NFTs owned (you have {nfts_owned})"
-        elif req == "min_gems" and gems < value:
-            return False, f"Need {value} gems (you have {gems})"
-        elif req == "min_bank_balance" and bank < value:
-            return False, f"Need ${value:,} in bank (you have ${bank:,.2f})"
-        elif req == "min_fds" and fds_count < value:
-            return False, f"Need {value} active FDs (you have {fds_count})"
-        elif req == "min_games_played" and games_played < value:
-            return False, f"Need {value} casino games played (you have {games_played})"
-        elif req == "min_gambling_profit" and gambling_profit < value:
-            return False, f"Need ${value:,} gambling profit (you have ${gambling_profit:,.2f})"
-    
-    return True, "Requirements met"
-
-def apply_career_benefits(user_data, action_type, base_value):
-    """Apply career benefits to various actions"""
-    career = user_data.get('career')
-    if not career or career not in CAREERS_DATA:
-        return base_value
-    
-    benefits = CAREERS_DATA[career]["benefits"]
-    
-    if action_type == "stock_profit" and "stock_profit_multiplier" in benefits:
-        return base_value * benefits["stock_profit_multiplier"]
-    elif action_type == "bank_interest" and "bank_interest_multiplier" in benefits:
-        return base_value * benefits["bank_interest_multiplier"]
-    elif action_type == "casino_limit" and "casino_limit_multiplier" in benefits:
-        return base_value * benefits["casino_limit_multiplier"]
-    elif action_type == "daily_salary" and "daily_bonus" in benefits:
-        return base_value + benefits["daily_bonus"]
-    
-    return base_value
-
-@bot.tree.command(name="choose_career", description="Choose a career path for special bonuses")
-@app_commands.describe(career="Choose from: trader, nft_artist, banker, gambler")
-@app_commands.choices(career=[
-    app_commands.Choice(name="📈 Stock Trader", value="trader"),
-    app_commands.Choice(name="🎨 NFT Artist", value="nft_artist"),
-    app_commands.Choice(name="🏦 Banker", value="banker"),
-    app_commands.Choice(name="🎲 Professional Gambler", value="gambler")
-])
-async def choose_career_slash(interaction: discord.Interaction, career: str):
-    """Choose a career path for bonuses"""
-    try:
-        user_data = get_user_data(interaction.user.id)
-        
-        # Check if user already has this career
-        current_career = user_data.get('career')
-        if current_career == career:
-            await interaction.response.send_message(f"You already have the {CAREERS_DATA[career]['name']} career!", ephemeral=True)
-            return
-        
-        # Check requirements
-        meets_req, message = check_career_requirements(user_data, career)
-        if not meets_req:
-            await interaction.response.send_message(f"❌ Cannot choose {CAREERS_DATA[career]['name']}:\n{message}", ephemeral=True)
-            return
-        
-        # Career change cost (if switching)
-        change_cost = 5000 if current_career else 0
-        if change_cost > 0:
-            if user_data['wallet'] < change_cost:
-                await interaction.response.send_message(f"❌ Career change costs ${change_cost:,}! You have ${user_data['wallet']:,.2f}", ephemeral=True)
-                return
-            user_data['wallet'] -= change_cost
-        
-        # Set new career
-        user_data['career'] = career
-        user_data['career_start_date'] = datetime.utcnow().isoformat()
-        update_user_data(interaction.user.id, user_data)
-        
-        career_info = CAREERS_DATA[career]
-        embed = discord.Embed(
-            title=f"🎉 Career Selected: {career_info['name']}",
-            description=career_info['description'],
-            color=career_info['color']
-        )
-        
-        benefits_text = []
-        for benefit, value in career_info['benefits'].items():
-            if 'multiplier' in benefit:
-                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: {value:.0%}")
-            elif 'bonus' in benefit:
-                benefits_text.append(f"• Daily Bonus: +${value}")
-            elif 'reduction' in benefit:
-                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: {value:.0%} off")
-            elif 'boost' in benefit:
-                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: +{value:.1%}")
-            elif 'chance' in benefit:
-                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: {value:.0%}")
-        
-        embed.add_field(
-            name="🎁 Career Benefits",
-            value="\n".join(benefits_text),
-            inline=False
-        )
-        
-        if change_cost > 0:
-            embed.add_field(
-                name="💸 Career Change",
-                value=f"Paid ${change_cost:,} career change fee",
-                inline=False
-            )
-        
-        embed.set_footer(text="Use /career_info to view your career details anytime")
-        
-        await interaction.response.send_message(embed=embed)
-        
-    except Exception as e:
-        await interaction.response.send_message("❌ Error selecting career!", ephemeral=True)
-        print(f"Career selection error: {e}")
-
-@bot.command(aliases=['career', 'setcareer'])
-async def choose_career(ctx, career: str = None):
-    """Prefix command to choose a career"""
-    if not career:
-        await ctx.send("❌ Please specify a career: trader, nft_artist, banker, gambler")
-        return
-    
-    career = career.lower()
-    if career not in CAREERS_DATA:
-        await ctx.send(f"❌ Invalid career! Choose from: {', '.join(CAREERS_DATA.keys())}")
-        return
-    
-    try:
-        user_data = get_user_data(ctx.author.id)
-        
-        # Check if user already has this career
-        current_career = user_data.get('career')
-        if current_career == career:
-            await ctx.send(f"You already have the {CAREERS_DATA[career]['name']} career!")
-            return
-        
-        # Check requirements
-        meets_req, message = check_career_requirements(user_data, career)
-        if not meets_req:
-            await ctx.send(f"❌ Cannot choose {CAREERS_DATA[career]['name']}:\n{message}")
-            return
-        
-        # Career change cost (if switching)
-        change_cost = 5000 if current_career else 0
-        if change_cost > 0:
-            if user_data['wallet'] < change_cost:
-                await ctx.send(f"❌ Career change costs ${change_cost:,}! You have ${user_data['wallet']:,.2f}")
-                return
-            user_data['wallet'] -= change_cost
-        
-        # Set new career
-        user_data['career'] = career
-        user_data['career_start_date'] = datetime.utcnow().isoformat()
-        update_user_data(ctx.author.id, user_data)
-        
-        career_info = CAREERS_DATA[career]
-        embed = discord.Embed(
-            title=f"🎉 Career Selected: {career_info['name']}",
-            description=career_info['description'],
-            color=career_info['color']
-        )
-        
-        benefits_text = []
-        for benefit, value in career_info['benefits'].items():
-            if 'multiplier' in benefit:
-                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: {value:.0%}")
-            elif 'bonus' in benefit:
-                benefits_text.append(f"• Daily Bonus: +${value}")
-            elif 'reduction' in benefit:
-                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: {value:.0%} off")
-            elif 'boost' in benefit:
-                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: +{value:.1%}")
-            elif 'chance' in benefit:
-                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: {value:.0%}")
-        
-        embed.add_field(
-            name="🎁 Career Benefits",
-            value="\n".join(benefits_text),
-            inline=False
-        )
-        
-        if change_cost > 0:
-            embed.add_field(
-                name="💸 Career Change",
-                value=f"Paid ${change_cost:,} career change fee",
-                inline=False
-            )
-        
-        embed.set_footer(text="Use !career_info to view your career details anytime")
-        
-        await ctx.send(embed=embed)
-        
-    except Exception as e:
-        await ctx.send("❌ Error selecting career!")
-        print(f"Career selection error: {e}")
-
-@bot.tree.command(name="career_info", description="View your current career and its benefits")
-async def career_info_slash(interaction: discord.Interaction):
-    """View current career information"""
-    try:
-        user_data = get_user_data(interaction.user.id)
-        career = user_data.get('career')
-        
-        if not career:
-            embed = discord.Embed(
-                title="💼 No Career Selected",
-                description="You haven't chosen a career yet! Use `/choose_career` to select one.",
-                color=discord.Color.gray()
-            )
-            
-            # Show available careers
-            career_list = []
-            for career_key, career_data in CAREERS_DATA.items():
-                meets_req, _ = check_career_requirements(user_data, career_key)
-                status = "✅" if meets_req else "❌"
-                career_list.append(f"{status} {career_data['emoji']} {career_data['name']}")
-            
-            embed.add_field(
-                name="🏢 Available Careers",
-                value="\n".join(career_list),
-                inline=False
-            )
-            
-            await interaction.response.send_message(embed=embed, ephemeral=True)
-            return
-        
-        career_info = CAREERS_DATA[career]
-        start_date = user_data.get('career_start_date')
-        
-        embed = discord.Embed(
-            title=f"{career_info['emoji']} Your Career: {career_info['name']}",
-            description=career_info['description'],
-            color=career_info['color']
-        )
-        
-        # Career benefits
-        benefits_text = []
-        for benefit, value in career_info['benefits'].items():
-            if 'multiplier' in benefit:
-                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: {value:.0%}")
-            elif 'bonus' in benefit:
-                benefits_text.append(f"• Daily Bonus: +${value}")
-            elif 'reduction' in benefit:
-                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: {value:.0%} off")
-            elif 'boost' in benefit:
-                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: +{value:.1%}")
-            elif 'chance' in benefit:
-                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: {value:.0%}")
-        
-        embed.add_field(
-            name="🎁 Active Benefits",
-            value="\n".join(benefits_text),
-            inline=False
-        )
-        
-        if start_date:
-            try:
-                start_dt = datetime.fromisoformat(start_date)
-                days_active = (datetime.utcnow() - start_dt).days
-                embed.add_field(
-                    name="📅 Career Stats",
-                    value=f"Days Active: {days_active}\nCareer Change Fee: $5,000",
-                    inline=True
-                )
-            except:
-                pass
-        
-        embed.set_footer(text="Use /choose_career to switch careers (costs $5,000)")
-        
-        await interaction.response.send_message(embed=embed, ephemeral=True)
-        
-    except Exception as e:
-        await interaction.response.send_message("❌ Error loading career info!", ephemeral=True)
-        print(f"Career info error: {e}")
-
-@bot.command(aliases=['careerinfo', 'mycareer'])
-async def career_info(ctx):
-    """Prefix command to view career information"""
-    try:
-        user_data = get_user_data(ctx.author.id)
-        career = user_data.get('career')
-        
-        if not career:
-            embed = discord.Embed(
-                title="💼 No Career Selected",
-                description="You haven't chosen a career yet! Use `!choose_career` to select one.",
-                color=discord.Color.gray()
-            )
-            
-            # Show available careers
-            career_list = []
-            for career_key, career_data in CAREERS_DATA.items():
-                meets_req, _ = check_career_requirements(user_data, career_key)
-                status = "✅" if meets_req else "❌"
-                career_list.append(f"{status} {career_data['emoji']} {career_data['name']}")
-            
-            embed.add_field(
-                name="🏢 Available Careers",
-                value="\n".join(career_list),
-                inline=False
-            )
-            
-            await ctx.send(embed=embed)
-            return
-        
-        career_info = CAREERS_DATA[career]
-        start_date = user_data.get('career_start_date')
-        
-        embed = discord.Embed(
-            title=f"{career_info['emoji']} Your Career: {career_info['name']}",
-            description=career_info['description'],
-            color=career_info['color']
-        )
-        
-        # Career benefits
-        benefits_text = []
-        for benefit, value in career_info['benefits'].items():
-            if 'multiplier' in benefit:
-                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: {value:.0%}")
-            elif 'bonus' in benefit:
-                benefits_text.append(f"• Daily Bonus: +${value}")
-            elif 'reduction' in benefit:
-                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: {value:.0%} off")
-            elif 'boost' in benefit:
-                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: +{value:.1%}")
-            elif 'chance' in benefit:
-                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: {value:.0%}")
-        
-        embed.add_field(
-            name="🎁 Active Benefits",
-            value="\n".join(benefits_text),
-            inline=False
-        )
-        
-        if start_date:
-            try:
-                start_dt = datetime.fromisoformat(start_date)
-                days_active = (datetime.utcnow() - start_dt).days
-                embed.add_field(
-                    name="📅 Career Stats",
-                    value=f"Days Active: {days_active}\nCareer Change Fee: $5,000",
-                    inline=True
-                )
-            except:
-                pass
-        
-        embed.set_footer(text="Use !choose_career to switch careers (costs $5,000)")
-        
-        await ctx.send(embed=embed)
-        
-    except Exception as e:
-        await ctx.send("❌ Error loading career info!")
-        print(f"Career info error: {e}")
 
 # --- ADMIN SLASH COMMANDS ---
 # Simple admin check function using only user IDs
@@ -2322,7 +1877,451 @@ def load_data():
 def save_data(data):
     db.reference('users').set(data)
 
+# ==================== JOBS/CAREERS SYSTEM ====================
 
+CAREERS_DATA = {
+    "trader": {
+        "name": "📈 Stock Trader",
+        "description": "Master of the financial markets",
+        "emoji": "📈",
+        "benefits": {
+            "stock_profit_multiplier": 1.15,  # 15% bonus on stock profits
+            "trading_fee_reduction": 0.5,    # 50% reduced trading fees
+            "daily_bonus": 100               # Extra $100 daily salary
+        },
+        "requirements": {
+            "min_net_worth": 10000,
+            "min_trades": 5
+        },
+        "color": discord.Color.green()
+    },
+    "nft_artist": {
+        "name": "🎨 NFT Artist",
+        "description": "Creator of digital masterpieces",
+        "emoji": "🎨",
+        "benefits": {
+            "nft_rarity_boost": 0.2,          # 20% better rarity chances
+            "mint_cost_reduction": 0.3,       # 30% cheaper minting
+            "daily_bonus": 75                 # Extra $75 daily salary
+        },
+        "requirements": {
+            "min_nfts_owned": 3,
+            "min_gems": 100
+        },
+        "color": discord.Color.purple()
+    },
+    "banker": {
+        "name": "🏦 Banker",
+        "description": "Financial services expert",
+        "emoji": "🏦",
+        "benefits": {
+            "bank_interest_multiplier": 1.5,  # 50% better bank interest
+            "fd_interest_boost": 0.02,        # +2% FD interest
+            "daily_bonus": 150                # Extra $150 daily salary
+        },
+        "requirements": {
+            "min_bank_balance": 5000,
+            "min_fds": 2
+        },
+        "color": discord.Color.blue()
+    },
+    "gambler": {
+        "name": "🎲 Professional Gambler",
+        "description": "High-stakes risk taker",
+        "emoji": "🎲",
+        "benefits": {
+            "casino_limit_multiplier": 2.0,   # 2x betting limits
+            "lucky_bonus_chance": 0.1,        # 10% chance for lucky streaks
+            "daily_bonus": 50                 # Extra $50 daily salary
+        },
+        "requirements": {
+            "min_games_played": 20,
+            "min_gambling_profit": 1000
+        },
+        "color": discord.Color.red()
+    }
+}
+
+def check_career_requirements(user_data, career):
+    """Check if user meets requirements for a career"""
+    if career not in CAREERS_DATA:
+        return False, "Invalid career"
+    
+    requirements = CAREERS_DATA[career]["requirements"]
+    
+    # Calculate user stats
+    wallet = user_data.get('wallet', 0)
+    bank = user_data.get('bank', 0)
+    fd_value = sum(fd.get('amount', 0) for fd in user_data.get('fds', []) if not fd.get('isWithdrawn', False))
+    stock_value = sum(stock.get('invested', 0) for stock in user_data.get('stocks', {}).values())
+    nft_value = sum(nft.get('value', 0) for nft in user_data.get('nfts', {}).values())
+    net_worth = wallet + bank + fd_value + stock_value + nft_value
+    
+    nfts_owned = len(user_data.get('nfts', {}))
+    gems = user_data.get('gems', 0)
+    trades_count = len(user_data.get('analytics', {}).get('trading_history', []))
+    fds_count = len([fd for fd in user_data.get('fds', []) if not fd.get('isWithdrawn', False)])
+    gambling_stats = user_data.get('gambling', {})
+    games_played = gambling_stats.get('games_played', 0)
+    gambling_profit = gambling_stats.get('total_won', 0) - gambling_stats.get('total_lost', 0)
+    
+    # Check each requirement
+    for req, value in requirements.items():
+        if req == "min_net_worth" and net_worth < value:
+            return False, f"Need ${value:,} net worth (you have ${net_worth:,.2f})"
+        elif req == "min_trades" and trades_count < value:
+            return False, f"Need {value} completed trades (you have {trades_count})"
+        elif req == "min_nfts_owned" and nfts_owned < value:
+            return False, f"Need {value} NFTs owned (you have {nfts_owned})"
+        elif req == "min_gems" and gems < value:
+            return False, f"Need {value} gems (you have {gems})"
+        elif req == "min_bank_balance" and bank < value:
+            return False, f"Need ${value:,} in bank (you have ${bank:,.2f})"
+        elif req == "min_fds" and fds_count < value:
+            return False, f"Need {value} active FDs (you have {fds_count})"
+        elif req == "min_games_played" and games_played < value:
+            return False, f"Need {value} casino games played (you have {games_played})"
+        elif req == "min_gambling_profit" and gambling_profit < value:
+            return False, f"Need ${value:,} gambling profit (you have ${gambling_profit:,.2f})"
+    
+    return True, "Requirements met"
+
+def apply_career_benefits(user_data, action_type, base_value):
+    """Apply career benefits to various actions"""
+    career = user_data.get('career')
+    if not career or career not in CAREERS_DATA:
+        return base_value
+    
+    benefits = CAREERS_DATA[career]["benefits"]
+    
+    if action_type == "stock_profit" and "stock_profit_multiplier" in benefits:
+        return base_value * benefits["stock_profit_multiplier"]
+    elif action_type == "bank_interest" and "bank_interest_multiplier" in benefits:
+        return base_value * benefits["bank_interest_multiplier"]
+    elif action_type == "casino_limit" and "casino_limit_multiplier" in benefits:
+        return base_value * benefits["casino_limit_multiplier"]
+    elif action_type == "daily_salary" and "daily_bonus" in benefits:
+        return base_value + benefits["daily_bonus"]
+    
+    return base_value
+
+@bot.tree.command(name="choose_career", description="Choose a career path for special bonuses")
+@app_commands.describe(career="Choose from: trader, nft_artist, banker, gambler")
+@app_commands.choices(career=[
+    app_commands.Choice(name="📈 Stock Trader", value="trader"),
+    app_commands.Choice(name="🎨 NFT Artist", value="nft_artist"),
+    app_commands.Choice(name="🏦 Banker", value="banker"),
+    app_commands.Choice(name="🎲 Professional Gambler", value="gambler")
+])
+async def choose_career_slash(interaction: discord.Interaction, career: str):
+    """Choose a career path for bonuses"""
+    try:
+        user_data = get_user_data(interaction.user.id)
+        
+        # Check if user already has this career
+        current_career = user_data.get('career')
+        if current_career == career:
+            await interaction.response.send_message(f"You already have the {CAREERS_DATA[career]['name']} career!", ephemeral=True)
+            return
+        
+        # Check requirements
+        meets_req, message = check_career_requirements(user_data, career)
+        if not meets_req:
+            await interaction.response.send_message(f"❌ Cannot choose {CAREERS_DATA[career]['name']}:\n{message}", ephemeral=True)
+            return
+        
+        # Career change cost (if switching)
+        change_cost = 5000 if current_career else 0
+        if change_cost > 0:
+            if user_data['wallet'] < change_cost:
+                await interaction.response.send_message(f"❌ Career change costs ${change_cost:,}! You have ${user_data['wallet']:,.2f}", ephemeral=True)
+                return
+            user_data['wallet'] -= change_cost
+        
+        # Set new career
+        user_data['career'] = career
+        user_data['career_start_date'] = datetime.utcnow().isoformat()
+        update_user_data(interaction.user.id, user_data)
+        
+        career_info = CAREERS_DATA[career]
+        embed = discord.Embed(
+            title=f"🎉 Career Selected: {career_info['name']}",
+            description=career_info['description'],
+            color=career_info['color']
+        )
+        
+        benefits_text = []
+        for benefit, value in career_info['benefits'].items():
+            if 'multiplier' in benefit:
+                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: {value:.0%}")
+            elif 'bonus' in benefit:
+                benefits_text.append(f"• Daily Bonus: +${value}")
+            elif 'reduction' in benefit:
+                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: {value:.0%} off")
+            elif 'boost' in benefit:
+                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: +{value:.1%}")
+            elif 'chance' in benefit:
+                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: {value:.0%}")
+        
+        embed.add_field(
+            name="🎁 Career Benefits",
+            value="\n".join(benefits_text),
+            inline=False
+        )
+        
+        if change_cost > 0:
+            embed.add_field(
+                name="💸 Career Change",
+                value=f"Paid ${change_cost:,} career change fee",
+                inline=False
+            )
+        
+        embed.set_footer(text="Use /career_info to view your career details anytime")
+        
+        await interaction.response.send_message(embed=embed)
+        
+    except Exception as e:
+        await interaction.response.send_message("❌ Error selecting career!", ephemeral=True)
+        print(f"Career selection error: {e}")
+
+@bot.command(aliases=['career', 'setcareer'])
+async def choose_career(ctx, career: str = None):
+    """Prefix command to choose a career"""
+    if not career:
+        await ctx.send("❌ Please specify a career: trader, nft_artist, banker, gambler")
+        return
+    
+    career = career.lower()
+    if career not in CAREERS_DATA:
+        await ctx.send(f"❌ Invalid career! Choose from: {', '.join(CAREERS_DATA.keys())}")
+        return
+    
+    try:
+        user_data = get_user_data(ctx.author.id)
+        
+        # Check if user already has this career
+        current_career = user_data.get('career')
+        if current_career == career:
+            await ctx.send(f"You already have the {CAREERS_DATA[career]['name']} career!")
+            return
+        
+        # Check requirements
+        meets_req, message = check_career_requirements(user_data, career)
+        if not meets_req:
+            await ctx.send(f"❌ Cannot choose {CAREERS_DATA[career]['name']}:\n{message}")
+            return
+        
+        # Career change cost (if switching)
+        change_cost = 5000 if current_career else 0
+        if change_cost > 0:
+            if user_data['wallet'] < change_cost:
+                await ctx.send(f"❌ Career change costs ${change_cost:,}! You have ${user_data['wallet']:,.2f}")
+                return
+            user_data['wallet'] -= change_cost
+        
+        # Set new career
+        user_data['career'] = career
+        user_data['career_start_date'] = datetime.utcnow().isoformat()
+        update_user_data(ctx.author.id, user_data)
+        
+        career_info = CAREERS_DATA[career]
+        embed = discord.Embed(
+            title=f"🎉 Career Selected: {career_info['name']}",
+            description=career_info['description'],
+            color=career_info['color']
+        )
+        
+        benefits_text = []
+        for benefit, value in career_info['benefits'].items():
+            if 'multiplier' in benefit:
+                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: {value:.0%}")
+            elif 'bonus' in benefit:
+                benefits_text.append(f"• Daily Bonus: +${value}")
+            elif 'reduction' in benefit:
+                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: {value:.0%} off")
+            elif 'boost' in benefit:
+                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: +{value:.1%}")
+            elif 'chance' in benefit:
+                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: {value:.0%}")
+        
+        embed.add_field(
+            name="🎁 Career Benefits",
+            value="\n".join(benefits_text),
+            inline=False
+        )
+        
+        if change_cost > 0:
+            embed.add_field(
+                name="💸 Career Change",
+                value=f"Paid ${change_cost:,} career change fee",
+                inline=False
+            )
+        
+        embed.set_footer(text="Use !career_info to view your career details anytime")
+        
+        await ctx.send(embed=embed)
+        
+    except Exception as e:
+        await ctx.send("❌ Error selecting career!")
+        print(f"Career selection error: {e}")
+
+@bot.tree.command(name="career_info", description="View your current career and its benefits")
+async def career_info_slash(interaction: discord.Interaction):
+    """View current career information"""
+    try:
+        user_data = get_user_data(interaction.user.id)
+        career = user_data.get('career')
+        
+        if not career:
+            embed = discord.Embed(
+                title="💼 No Career Selected",
+                description="You haven't chosen a career yet! Use `/choose_career` to select one.",
+                color=discord.Color.gray()
+            )
+            
+            # Show available careers
+            career_list = []
+            for career_key, career_data in CAREERS_DATA.items():
+                meets_req, _ = check_career_requirements(user_data, career_key)
+                status = "✅" if meets_req else "❌"
+                career_list.append(f"{status} {career_data['emoji']} {career_data['name']}")
+            
+            embed.add_field(
+                name="🏢 Available Careers",
+                value="\n".join(career_list),
+                inline=False
+            )
+            
+            await interaction.response.send_message(embed=embed, ephemeral=True)
+            return
+        
+        career_info = CAREERS_DATA[career]
+        start_date = user_data.get('career_start_date')
+        
+        embed = discord.Embed(
+            title=f"{career_info['emoji']} Your Career: {career_info['name']}",
+            description=career_info['description'],
+            color=career_info['color']
+        )
+        
+        # Career benefits
+        benefits_text = []
+        for benefit, value in career_info['benefits'].items():
+            if 'multiplier' in benefit:
+                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: {value:.0%}")
+            elif 'bonus' in benefit:
+                benefits_text.append(f"• Daily Bonus: +${value}")
+            elif 'reduction' in benefit:
+                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: {value:.0%} off")
+            elif 'boost' in benefit:
+                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: +{value:.1%}")
+            elif 'chance' in benefit:
+                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: {value:.0%}")
+        
+        embed.add_field(
+            name="🎁 Active Benefits",
+            value="\n".join(benefits_text),
+            inline=False
+        )
+        
+        if start_date:
+            try:
+                start_dt = datetime.fromisoformat(start_date)
+                days_active = (datetime.utcnow() - start_dt).days
+                embed.add_field(
+                    name="📅 Career Stats",
+                    value=f"Days Active: {days_active}\nCareer Change Fee: $5,000",
+                    inline=True
+                )
+            except:
+                pass
+        
+        embed.set_footer(text="Use /choose_career to switch careers (costs $5,000)")
+        
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+        
+    except Exception as e:
+        await interaction.response.send_message("❌ Error loading career info!", ephemeral=True)
+        print(f"Career info error: {e}")
+
+@bot.command(aliases=['careerinfo', 'mycareer'])
+async def career_info(ctx):
+    """Prefix command to view career information"""
+    try:
+        user_data = get_user_data(ctx.author.id)
+        career = user_data.get('career')
+        
+        if not career:
+            embed = discord.Embed(
+                title="💼 No Career Selected",
+                description="You haven't chosen a career yet! Use `!choose_career` to select one.",
+                color=discord.Color.gray()
+            )
+            
+            # Show available careers
+            career_list = []
+            for career_key, career_data in CAREERS_DATA.items():
+                meets_req, _ = check_career_requirements(user_data, career_key)
+                status = "✅" if meets_req else "❌"
+                career_list.append(f"{status} {career_data['emoji']} {career_data['name']}")
+            
+            embed.add_field(
+                name="🏢 Available Careers",
+                value="\n".join(career_list),
+                inline=False
+            )
+            
+            await ctx.send(embed=embed)
+            return
+        
+        career_info = CAREERS_DATA[career]
+        start_date = user_data.get('career_start_date')
+        
+        embed = discord.Embed(
+            title=f"{career_info['emoji']} Your Career: {career_info['name']}",
+            description=career_info['description'],
+            color=career_info['color']
+        )
+        
+        # Career benefits
+        benefits_text = []
+        for benefit, value in career_info['benefits'].items():
+            if 'multiplier' in benefit:
+                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: {value:.0%}")
+            elif 'bonus' in benefit:
+                benefits_text.append(f"• Daily Bonus: +${value}")
+            elif 'reduction' in benefit:
+                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: {value:.0%} off")
+            elif 'boost' in benefit:
+                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: +{value:.1%}")
+            elif 'chance' in benefit:
+                benefits_text.append(f"• {benefit.replace('_', ' ').title()}: {value:.0%}")
+        
+        embed.add_field(
+            name="🎁 Active Benefits",
+            value="\n".join(benefits_text),
+            inline=False
+        )
+        
+        if start_date:
+            try:
+                start_dt = datetime.fromisoformat(start_date)
+                days_active = (datetime.utcnow() - start_dt).days
+                embed.add_field(
+                    name="📅 Career Stats",
+                    value=f"Days Active: {days_active}\nCareer Change Fee: $5,000",
+                    inline=True
+                )
+            except:
+                pass
+        
+        embed.set_footer(text="Use !choose_career to switch careers (costs $5,000)")
+        
+        await ctx.send(embed=embed)
+        
+    except Exception as e:
+        await ctx.send("❌ Error loading career info!")
+        print(f"Career info error: {e}")
 
 @bot.command(aliases=['sal'])
 async def salary(ctx):
