@@ -646,7 +646,9 @@ class HelpView(ui.View):
                 value=(
                     "`!gems` - Check your gem balance & history\n"
                     "`!daily_gems` / `!dgems` / `!claim_gems` - Claim daily gem bonus\n"
-                    "`!open_box <type>` - Open lootboxes (bronze/silver/gold)\n"
+                    "`!open_box` / `!openbox` / `!box <type> [currency]` - Open lootboxes\n"
+                    "`!claim_free_box` / `!freebox` / `!claimbox` - Claim free milestone boxes\n"
+                    "`!lootbox_info` / `!boxinfo` / `!lootboxes` - View lootbox guide\n"
                     "`!copy_trade <user>` - Copy another user's trading strategies"
                 ),
                 inline=False
@@ -675,6 +677,8 @@ class HelpView(ui.View):
                     "`!balance` / `!bal` - Financial dashboard\n"
                     "`!salary` / `!sal` - Claim salary\n"
                     "`!invest` / `!inv AAPL 1000` - Invest in stocks\n"
+                    "`!open_box bronze` - Open lootboxes\n"
+                    "`!claim_free_box` - Claim free milestone boxes\n"
                     "`!slots` / `!slot 100` - Play slot machine\n"
                     "`!nft_mint` / `!mint` - Mint random NFT\n"
                     "`!leaderboard` / `!ldb` - Global rankings"
@@ -7559,34 +7563,136 @@ async def copy_trade(interaction: discord.Interaction, user: discord.User):
         await interaction.response.send_message("❌ Error setting up copy trading!", ephemeral=True)
         print(f"Copy trade error: {e}")
 
-@bot.tree.command(name="open_box", description="Open a lootbox!")
-@app_commands.describe(box_type="bronze/silver/gold")
-async def open_box(interaction: discord.Interaction, box_type: str):
-    """Lootbox opening system"""
+# Enhanced Lootbox System Configuration
+LOOTBOX_CONFIG = {
+    'starter': {
+        'name': 'Starter Box',
+        'emoji': '📦',
+        'color': discord.Color.dark_gray(),
+        'wallet_cost': 250,
+        'gem_cost': 0,  # Free to earn
+        'nft_chance': 0.15,
+        'gem_min': 2, 'gem_max': 8,
+        'coin_min': 100, 'coin_max': 400,
+        'rarity': 'Common'
+    },
+    'bronze': {
+        'name': 'Bronze Box',
+        'emoji': '🟫',
+        'color': discord.Color.orange(),
+        'wallet_cost': 500,
+        'gem_cost': 15,
+        'nft_chance': 0.3,
+        'gem_min': 5, 'gem_max': 15,
+        'coin_min': 200, 'coin_max': 800,
+        'rarity': 'Common'
+    },
+    'silver': {
+        'name': 'Silver Box',
+        'emoji': '⚪',
+        'color': discord.Color.light_grey(),
+        'wallet_cost': 2000,
+        'gem_cost': 50,
+        'nft_chance': 0.5,
+        'gem_min': 15, 'gem_max': 35,
+        'coin_min': 800, 'coin_max': 2500,
+        'rarity': 'Uncommon'
+    },
+    'gold': {
+        'name': 'Gold Box',
+        'emoji': '🟡',
+        'color': discord.Color.gold(),
+        'wallet_cost': 5000,
+        'gem_cost': 120,
+        'nft_chance': 0.7,
+        'gem_min': 35, 'gem_max': 75,
+        'coin_min': 2000, 'coin_max': 8000,
+        'rarity': 'Rare'
+    },
+    'platinum': {
+        'name': 'Platinum Box',
+        'emoji': '🔘',
+        'color': discord.Color.from_rgb(229, 228, 226),
+        'wallet_cost': 12000,
+        'gem_cost': 250,
+        'nft_chance': 0.85,
+        'gem_min': 75, 'gem_max': 150,
+        'coin_min': 5000, 'coin_max': 15000,
+        'rarity': 'Epic'
+    },
+    'diamond': {
+        'name': 'Diamond Box',
+        'emoji': '💎',
+        'color': discord.Color.from_rgb(185, 242, 255),
+        'wallet_cost': 25000,
+        'gem_cost': 500,
+        'nft_chance': 0.95,
+        'gem_min': 150, 'gem_max': 300,
+        'coin_min': 10000, 'coin_max': 30000,
+        'rarity': 'Legendary'
+    },
+    'mythic': {
+        'name': 'Mythic Box',
+        'emoji': '🌟',
+        'color': discord.Color.from_rgb(255, 215, 0),
+        'wallet_cost': 50000,
+        'gem_cost': 1000,
+        'nft_chance': 0.99,
+        'gem_min': 300, 'gem_max': 600,
+        'coin_min': 25000, 'coin_max': 75000,
+        'rarity': 'Mythic'
+    }
+}
+
+@bot.tree.command(name="open_box", description="Open a lootbox with wallet money or gems!")
+@app_commands.describe(box_type="Type of lootbox", currency="Pay with wallet or gems")
+@app_commands.choices(
+    box_type=[
+        app_commands.Choice(name="📦 Starter Box ($250 / Free)", value="starter"),
+        app_commands.Choice(name="🟫 Bronze Box ($500 / 15 gems)", value="bronze"),
+        app_commands.Choice(name="⚪ Silver Box ($2K / 50 gems)", value="silver"),
+        app_commands.Choice(name="🟡 Gold Box ($5K / 120 gems)", value="gold"),
+        app_commands.Choice(name="🔘 Platinum Box ($12K / 250 gems)", value="platinum"),
+        app_commands.Choice(name="💎 Diamond Box ($25K / 500 gems)", value="diamond"),
+        app_commands.Choice(name="🌟 Mythic Box ($50K / 1000 gems)", value="mythic")
+    ],
+    currency=[
+        app_commands.Choice(name="💰 Wallet Money", value="wallet"),
+        app_commands.Choice(name="💎 Gems", value="gems")
+    ]
+)
+async def open_box(interaction: discord.Interaction, box_type: str, currency: str = "wallet"):
+    """Enhanced lootbox opening system with multiple tiers and payment options"""
     try:
-        box_type = box_type.lower()
-        box_data = {
-            'bronze': {'cost': 500, 'nft_chance': 0.3, 'gem_min': 5, 'gem_max': 15, 'coin_min': 200, 'coin_max': 800},
-            'silver': {'cost': 2000, 'nft_chance': 0.5, 'gem_min': 15, 'gem_max': 35, 'coin_min': 800, 'coin_max': 2500},
-            'gold': {'cost': 5000, 'nft_chance': 0.8, 'gem_min': 35, 'gem_max': 75, 'coin_min': 2000, 'coin_max': 8000}
-        }
-        
-        if box_type not in box_data:
-            await interaction.response.send_message("❌ Must be bronze/silver/gold.", ephemeral=True)
+        if box_type not in LOOTBOX_CONFIG:
+            await interaction.response.send_message("❌ Invalid lootbox type!", ephemeral=True)
             return
         
         data = get_user_data(interaction.user.id)
-        cost = box_data[box_type]['cost']
+        box_data = LOOTBOX_CONFIG[box_type]
         
-        if data['wallet'] < cost:
-            await interaction.response.send_message(f"❌ Need ${cost:,} for that box!", ephemeral=True)
-            return
-        
-        data['wallet'] -= cost
+        # Determine cost based on currency
+        if currency == "gems":
+            cost = box_data['gem_cost']
+            if box_type == "starter" and cost == 0:
+                await interaction.response.send_message("❌ Starter boxes cannot be purchased with gems! Use wallet or claim free ones.", ephemeral=True)
+                return
+            if data.get('gems', 0) < cost:
+                await interaction.response.send_message(f"❌ Need {cost:,} gems for {box_data['name']}! You have {data.get('gems', 0):,} gems.", ephemeral=True)
+                return
+            data['gems'] -= cost
+            payment_text = f"{cost:,} gems"
+        else:  # wallet
+            cost = box_data['wallet_cost']
+            if data['wallet'] < cost:
+                await interaction.response.send_message(f"❌ Need ${cost:,} for {box_data['name']}! You have ${data['wallet']:,.2f}.", ephemeral=True)
+                return
+            data['wallet'] -= cost
+            payment_text = f"${cost:,}"
         
         # Generate rewards
-        gems = random.randint(box_data[box_type]['gem_min'], box_data[box_type]['gem_max'])
-        coins = random.randint(box_data[box_type]['coin_min'], box_data[box_type]['coin_max'])
+        gems = random.randint(box_data['gem_min'], box_data['gem_max'])
+        coins = random.randint(box_data['coin_min'], box_data['coin_max'])
         
         data.setdefault('gems', 0)
         data['gems'] += gems
@@ -7594,37 +7700,401 @@ async def open_box(interaction: discord.Interaction, box_type: str):
         
         rewards = [f"💎 {gems} gems", f"💰 ${coins:,}"]
         
-        # NFT chance
-        if random.random() < box_data[box_type]['nft_chance']:
+        # NFT chance with rarity boost for higher tier boxes
+        nft_obtained = False
+        if random.random() < box_data['nft_chance']:
             nft = await generate_nft()
+            # Higher tier boxes have better chance for rare NFTs
+            if box_type in ['platinum', 'diamond', 'mythic']:
+                # Boost NFT rarity for premium boxes
+                rarity_boost = random.choice(['Rare', 'Epic', 'Legendary'] if box_type == 'platinum' else 
+                                           ['Epic', 'Legendary', 'Mythic'] if box_type == 'diamond' else 
+                                           ['Legendary', 'Mythic'])
+                nft['rarity'] = rarity_boost
+            
             data.setdefault('nfts', {})[nft['id']] = nft
             rewards.append(f"🖼️ {nft['rarity']} NFT: {nft['name']}")
+            nft_obtained = True
+        
+        # Track box openings for statistics
+        data.setdefault('lootbox_stats', {})
+        data['lootbox_stats'].setdefault(box_type, 0)
+        data['lootbox_stats'][box_type] += 1
         
         update_user_data(interaction.user.id, data)
         
-        box_emojis = {'bronze': '🟤', 'silver': '⚪', 'gold': '🟡'}
-        colors = {
-            'bronze': discord.Color.orange(),
-            'silver': discord.Color.light_grey(),
-            'gold': discord.Color.gold()
-        }
-        
         embed = discord.Embed(
-            title=f"📦 {box_emojis[box_type]} {box_type.title()} Box Opened!",
-            description="Here's your loot:",
-            color=colors[box_type]
+            title=f"{box_data['emoji']} {box_data['name']} Opened!",
+            description=f"**Paid:** {payment_text}\n**Rarity Tier:** {box_data['rarity']}\n\n**🎁 Your Rewards:**",
+            color=box_data['color']
         )
-        embed.add_field(name='Rewards', value="\n".join(rewards))
+        embed.add_field(name='💰 Loot Obtained', value="\n".join(rewards), inline=True)
         embed.add_field(
-            name="New Balance",
-            value=f"Wallet: ${data['wallet']:,}\nGems: {data['gems']:,}"
+            name="💼 New Balance",
+            value=f"Wallet: ${data['wallet']:,}\nGems: {data['gems']:,}",
+            inline=True
         )
+        
+        if nft_obtained:
+            embed.add_field(
+                name="🌟 Bonus!",
+                value="You got an NFT! Check `/nft_collection` to view it.",
+                inline=False
+            )
+        
+        embed.set_footer(text=f"Box #{data['lootbox_stats'][box_type]} opened • Use `/claim_free_box` for free boxes!")
         
         await interaction.response.send_message(embed=embed)
         
     except Exception as e:
         await interaction.response.send_message("❌ Error opening box!", ephemeral=True)
         print(f"Lootbox error: {e}")
+
+@bot.tree.command(name="claim_free_box", description="Claim your free lootboxes!")
+async def claim_free_box(interaction: discord.Interaction):
+    """Claim free lootboxes based on achievements and streaks"""
+    try:
+        data = get_user_data(interaction.user.id)
+        now = datetime.utcnow()
+        
+        # Initialize free box tracking
+        free_boxes = data.setdefault('free_boxes', {
+            'last_weekly_claim': None,
+            'streak_boxes_claimed': [],
+            'achievement_boxes_claimed': []
+        })
+        
+        claimed_boxes = []
+        
+        # 1. Weekly Free Starter Box
+        last_weekly = free_boxes.get('last_weekly_claim')
+        weekly_available = True
+        
+        if last_weekly:
+            try:
+                last_weekly_time = datetime.fromisoformat(last_weekly)
+                days_since = (now - last_weekly_time).days
+                weekly_available = days_since >= 7
+            except:
+                weekly_available = True
+        
+        if weekly_available:
+            # Give free starter box
+            box_data = LOOTBOX_CONFIG['starter']
+            gems = random.randint(box_data['gem_min'], box_data['gem_max'])
+            coins = random.randint(box_data['coin_min'], box_data['coin_max'])
+            
+            data.setdefault('gems', 0)
+            data['gems'] += gems
+            data['wallet'] += coins
+            
+            # NFT chance
+            nft_reward = ""
+            if random.random() < box_data['nft_chance']:
+                nft = await generate_nft()
+                data.setdefault('nfts', {})[nft['id']] = nft
+                nft_reward = f"\n🖼️ {nft['rarity']} NFT: {nft['name']}"
+            
+            free_boxes['last_weekly_claim'] = now.isoformat()
+            claimed_boxes.append(f"🎁 **Weekly Free Starter Box**\n💎 {gems} gems\n💰 ${coins:,}{nft_reward}")
+        
+        # 2. Salary Streak Milestone Boxes
+        current_streak = data.get('streak', 0)
+        streak_milestones = {7: 'bronze', 15: 'silver', 30: 'gold', 60: 'platinum', 100: 'diamond'}
+        
+        for milestone, box_type in streak_milestones.items():
+            if current_streak >= milestone and milestone not in free_boxes['streak_boxes_claimed']:
+                box_data = LOOTBOX_CONFIG[box_type]
+                gems = random.randint(box_data['gem_min'], box_data['gem_max'])
+                coins = random.randint(box_data['coin_min'], box_data['coin_max'])
+                
+                data['gems'] += gems
+                data['wallet'] += coins
+                
+                # Higher NFT chance for milestone boxes
+                nft_reward = ""
+                if random.random() < (box_data['nft_chance'] + 0.1):  # +10% NFT chance
+                    nft = await generate_nft()
+                    if box_type in ['platinum', 'diamond']:
+                        # Guarantee higher rarity for big milestones
+                        nft['rarity'] = random.choice(['Epic', 'Legendary'] if box_type == 'platinum' else ['Legendary', 'Mythic'])
+                    data.setdefault('nfts', {})[nft['id']] = nft
+                    nft_reward = f"\n🖼️ {nft['rarity']} NFT: {nft['name']}"
+                
+                free_boxes['streak_boxes_claimed'].append(milestone)
+                claimed_boxes.append(f"🔥 **{milestone}-Day Streak {box_data['name']}**\n💎 {gems} gems\n💰 ${coins:,}{nft_reward}")
+        
+        # 3. Net Worth Achievement Boxes
+        wallet = data.get('wallet', 0)
+        bank = data.get('bank', 0)
+        fd_value = sum(fd.get('amount', 0) for fd in data.get('fds', []) if not fd.get('isWithdrawn', False))
+        stock_value = sum(stock.get('invested', 0) for stock in data.get('stocks', {}).values())
+        net_worth = wallet + bank + fd_value + stock_value
+        
+        net_worth_milestones = {
+            10000: 'bronze',    # $10K
+            50000: 'silver',    # $50K  
+            100000: 'gold',     # $100K
+            500000: 'platinum', # $500K
+            1000000: 'diamond', # $1M
+            5000000: 'mythic'   # $5M
+        }
+        
+        for milestone, box_type in net_worth_milestones.items():
+            if net_worth >= milestone and f"networth_{milestone}" not in free_boxes['achievement_boxes_claimed']:
+                box_data = LOOTBOX_CONFIG[box_type]
+                gems = random.randint(box_data['gem_min'], box_data['gem_max'])
+                coins = random.randint(box_data['coin_min'], box_data['coin_max'])
+                
+                data['gems'] += gems
+                data['wallet'] += coins
+                
+                # Guaranteed NFT for net worth milestones
+                nft = await generate_nft()
+                if box_type in ['platinum', 'diamond', 'mythic']:
+                    # Guarantee premium rarity
+                    nft['rarity'] = random.choice(['Epic', 'Legendary'] if box_type == 'platinum' else 
+                                                ['Legendary', 'Mythic'] if box_type == 'diamond' else 
+                                                ['Mythic'])
+                data.setdefault('nfts', {})[nft['id']] = nft
+                nft_reward = f"\n🖼️ {nft['rarity']} NFT: {nft['name']}"
+                
+                free_boxes['achievement_boxes_claimed'].append(f"networth_{milestone}")
+                claimed_boxes.append(f"💰 **${milestone:,} Net Worth {box_data['name']}**\n💎 {gems} gems\n💰 ${coins:,}{nft_reward}")
+        
+        data['free_boxes'] = free_boxes
+        update_user_data(interaction.user.id, data)
+        
+        if claimed_boxes:
+            embed = discord.Embed(
+                title="🎁 Free Lootboxes Claimed!",
+                description="\n\n".join(claimed_boxes),
+                color=discord.Color.green()
+            )
+            embed.add_field(
+                name="💼 Updated Balance",
+                value=f"Wallet: ${data['wallet']:,}\nGems: {data['gems']:,}",
+                inline=True
+            )
+            embed.set_footer(text="Keep up the great work! More milestones = more free boxes!")
+        else:
+            next_rewards = []
+            
+            # Show when next weekly box is available
+            if last_weekly:
+                try:
+                    last_weekly_time = datetime.fromisoformat(last_weekly)
+                    days_left = 7 - (now - last_weekly_time).days
+                    if days_left > 0:
+                        next_rewards.append(f"📦 Weekly starter box in {days_left} days")
+                except:
+                    pass
+            
+            # Show next streak milestone
+            next_streak_milestone = None
+            for milestone in sorted(streak_milestones.keys()):
+                if current_streak < milestone:
+                    next_streak_milestone = milestone
+                    break
+            
+            if next_streak_milestone:
+                days_needed = next_streak_milestone - current_streak
+                box_name = streak_milestones[next_streak_milestone]
+                next_rewards.append(f"🔥 {LOOTBOX_CONFIG[box_name]['name']} in {days_needed} more salary streak days")
+            
+            # Show next net worth milestone
+            next_networth_milestone = None
+            for milestone in sorted(net_worth_milestones.keys()):
+                if net_worth < milestone:
+                    next_networth_milestone = milestone
+                    break
+            
+            if next_networth_milestone:
+                needed = next_networth_milestone - net_worth
+                box_name = net_worth_milestones[next_networth_milestone]
+                next_rewards.append(f"💰 {LOOTBOX_CONFIG[box_name]['name']} at ${next_networth_milestone:,} net worth (need ${needed:,} more)")
+            
+            embed = discord.Embed(
+                title="📦 No Free Boxes Available",
+                description="You've claimed all available free boxes! Here's what you can work towards:",
+                color=discord.Color.orange()
+            )
+            
+            if next_rewards:
+                embed.add_field(
+                    name="🎯 Next Rewards",
+                    value="\n".join(next_rewards[:3]),  # Show top 3
+                    inline=False
+                )
+            
+            embed.add_field(
+                name="📊 Current Progress",
+                value=f"Salary Streak: {current_streak} days\nNet Worth: ${net_worth:,.2f}",
+                inline=True
+            )
+        
+        await interaction.response.send_message(embed=embed)
+        
+    except Exception as e:
+        await interaction.response.send_message("❌ Error claiming free boxes!", ephemeral=True)
+        print(f"Free box claim error: {e}")
+
+@bot.tree.command(name="lootbox_info", description="View lootbox tiers, prices, and earning methods")
+async def lootbox_info(interaction: discord.Interaction):
+    """Display comprehensive lootbox information"""
+    try:
+        embed = discord.Embed(
+            title="📦 Lootbox System Guide",
+            description="Complete guide to lootbox tiers, prices, and earning methods",
+            color=discord.Color.blue()
+        )
+        
+        # Lootbox tiers
+        tier_info = []
+        for box_type, data in LOOTBOX_CONFIG.items():
+            tier_info.append(
+                f"{data['emoji']} **{data['name']}** ({data['rarity']})\n"
+                f"${data['wallet_cost']:,} or {data['gem_cost']} gems\n"
+                f"NFT Chance: {data['nft_chance']*100:.0f}% | Gems: {data['gem_min']}-{data['gem_max']} | Coins: ${data['coin_min']:,}-${data['coin_max']:,}"
+            )
+        
+        embed.add_field(
+            name="🏆 Lootbox Tiers",
+            value="\n\n".join(tier_info[:4]),  # First 4 tiers
+            inline=False
+        )
+        
+        embed.add_field(
+            name="🔥 Premium Tiers",
+            value="\n\n".join(tier_info[4:]),  # Last 3 tiers
+            inline=False
+        )
+        
+        embed.add_field(
+            name="🎁 Free Earning Methods",
+            value=(
+                "📅 **Weekly:** Free starter box every 7 days\n"
+                "🔥 **Salary Streaks:** 7d=Bronze, 15d=Silver, 30d=Gold, 60d=Platinum, 100d=Diamond\n"
+                "💰 **Net Worth:** $10K=Bronze, $50K=Silver, $100K=Gold, $500K=Platinum, $1M=Diamond, $5M=Mythic"
+            ),
+            inline=False
+        )
+        
+        embed.add_field(
+            name="💳 Payment Options",
+            value=(
+                "💰 **Wallet Money:** Use `/open_box` with wallet currency\n"
+                "💎 **Gems:** Use `/open_box` with gems (better value!)\n"
+                "🎁 **Free Claims:** Use `/claim_free_box` for milestone rewards"
+            ),
+            inline=False
+        )
+        
+        data = get_user_data(interaction.user.id)
+        wallet = data.get('wallet', 0)
+        bank = data.get('bank', 0)
+        fd_value = sum(fd.get('amount', 0) for fd in data.get('fds', []) if not fd.get('isWithdrawn', False))
+        stock_value = sum(stock.get('invested', 0) for stock in data.get('stocks', {}).values())
+        net_worth = wallet + bank + fd_value + stock_value
+        current_streak = data.get('streak', 0)
+        
+        embed.add_field(
+            name="📊 Your Progress",
+            value=f"Salary Streak: {current_streak} days\nNet Worth: ${net_worth:,.2f}\nGems: {data.get('gems', 0):,}",
+            inline=True
+        )
+        
+        embed.set_footer(text="Tip: Gems offer better value than wallet money for premium boxes!")
+        
+        await interaction.response.send_message(embed=embed)
+        
+    except Exception as e:
+        await interaction.response.send_message("❌ Error loading lootbox info!", ephemeral=True)
+        print(f"Lootbox info error: {e}")
+
+# Prefix command versions for compatibility
+@bot.command(aliases=['openbox', 'box'])
+async def open_box_prefix(ctx, box_type: str = "starter", currency: str = "wallet"):
+    """Prefix version of open_box command"""
+    try:
+        if box_type.lower() not in LOOTBOX_CONFIG:
+            available_types = ", ".join(LOOTBOX_CONFIG.keys())
+            await ctx.send(f"❌ Invalid box type! Available: {available_types}")
+            return
+        
+        # Create a mock interaction object for compatibility
+        class MockInteraction:
+            def __init__(self, user, response_func):
+                self.user = user
+                self.response_func = response_func
+                
+            async def response_send_message(self, content=None, embed=None, ephemeral=False):
+                if embed:
+                    await self.response_func(embed=embed)
+                else:
+                    await self.response_func(content)
+        
+        mock_interaction = MockInteraction(ctx.author, ctx.send)
+        mock_interaction.response = mock_interaction
+        
+        # Call the main function
+        await open_box(mock_interaction, box_type.lower(), currency.lower())
+        
+    except Exception as e:
+        await ctx.send("❌ Error opening box!")
+        print(f"Open box prefix error: {e}")
+
+@bot.command(aliases=['freebox', 'claimbox'])
+async def claim_free_box_prefix(ctx):
+    """Prefix version of claim_free_box command"""
+    try:
+        # Create a mock interaction object for compatibility
+        class MockInteraction:
+            def __init__(self, user, response_func):
+                self.user = user
+                self.response_func = response_func
+                
+            async def response_send_message(self, content=None, embed=None, ephemeral=False):
+                if embed:
+                    await self.response_func(embed=embed)
+                else:
+                    await self.response_func(content)
+        
+        mock_interaction = MockInteraction(ctx.author, ctx.send)
+        mock_interaction.response = mock_interaction
+        
+        # Call the main function
+        await claim_free_box(mock_interaction)
+        
+    except Exception as e:
+        await ctx.send("❌ Error claiming free boxes!")
+        print(f"Claim free box prefix error: {e}")
+
+@bot.command(aliases=['boxinfo', 'lootboxes'])
+async def lootbox_info_prefix(ctx):
+    """Prefix version of lootbox_info command"""
+    try:
+        # Create a mock interaction object for compatibility
+        class MockInteraction:
+            def __init__(self, user, response_func):
+                self.user = user
+                self.response_func = response_func
+                
+            async def response_send_message(self, content=None, embed=None, ephemeral=False):
+                if embed:
+                    await self.response_func(embed=embed)
+                else:
+                    await self.response_func(content)
+        
+        mock_interaction = MockInteraction(ctx.author, ctx.send)
+        mock_interaction.response = mock_interaction
+        
+        # Call the main function
+        await lootbox_info(mock_interaction)
+        
+    except Exception as e:
+        await ctx.send("❌ Error loading lootbox info!")
+        print(f"Lootbox info prefix error: {e}")
 
 # Background task for dividends
 @tasks.loop(hours=24)
