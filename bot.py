@@ -9255,6 +9255,91 @@ async def help_slash(interaction: discord.Interaction):
     embed = view.get_embed(0)
     await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
+@bot.tree.command(name="test_career", description="Test if career system is working")
+async def test_career_slash(interaction: discord.Interaction):
+    """Test command to verify career system is accessible"""
+    try:
+        # Test if we can access career data
+        available_careers = list(CAREERS_DATA.keys())
+        user_data = get_user_data(interaction.user.id)
+        current_career = user_data.get('career', 'None')
+        
+        embed = discord.Embed(
+            title="📁 Career System Test",
+            description="Testing career system functionality",
+            color=discord.Color.blue()
+        )
+        
+        embed.add_field(
+            name="👥 Your Current Career",
+            value=current_career,
+            inline=True
+        )
+        
+        embed.add_field(
+            name="🏢 Available Careers",
+            value="\n".join(available_careers),
+            inline=True
+        )
+        
+        embed.add_field(
+            name="🔧 System Status",
+            value="✅ Career system is working!",
+            inline=False
+        )
+        
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+        
+    except Exception as e:
+        await interaction.response.send_message(f"❌ Career system error: {str(e)}", ephemeral=True)
+        import traceback
+        traceback.print_exc()
+
+@bot.tree.command(name="sync_commands", description="[Admin] Manually sync slash commands")
+async def sync_commands_slash(interaction: discord.Interaction):
+    """Manually sync slash commands for testing"""
+    if not is_admin(interaction):
+        await interaction.response.send_message("You are not authorized to use this command.", ephemeral=True)
+        return
+    
+    try:
+        await interaction.response.defer(ephemeral=True)
+        
+        # Sync to current guild first for faster testing
+        guild_synced = await bot.tree.sync(guild=interaction.guild)
+        
+        # Then sync globally
+        global_synced = await bot.tree.sync()
+        
+        command_names = [cmd.name for cmd in global_synced]
+        
+        embed = discord.Embed(
+            title="✅ Commands Synced Successfully",
+            description="Slash commands have been updated",
+            color=discord.Color.green()
+        )
+        
+        embed.add_field(
+            name="📊 Sync Results",
+            value=f"Guild: {len(guild_synced)} commands\nGlobal: {len(global_synced)} commands",
+            inline=True
+        )
+        
+        embed.add_field(
+            name="🔧 Available Commands",
+            value="\n".join(command_names[:20]) + ("\n... and more" if len(command_names) > 20 else ""),
+            inline=False
+        )
+        
+        embed.set_footer(text="Commands may take a few minutes to appear in Discord")
+        
+        await interaction.followup.send(embed=embed, ephemeral=True)
+        
+    except Exception as e:
+        await interaction.followup.send(f"❌ Error syncing commands: {str(e)}", ephemeral=True)
+        import traceback
+        traceback.print_exc()
+
 
 # --- SLASH COMMANDS END ---
 
@@ -9271,6 +9356,10 @@ async def on_ready():
             # List all commands before sync
             commands_before = [cmd.name for cmd in bot.tree.get_commands()]
             print(f"Commands registered before sync: {commands_before}")
+            
+            # Check specifically for career commands
+            career_commands = [cmd.name for cmd in bot.tree.get_commands() if 'career' in cmd.name]
+            print(f"Career commands found: {career_commands}")
             
             # Sync commands globally
             synced = await bot.tree.sync()
