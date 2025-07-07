@@ -59,11 +59,15 @@ A comprehensive Discord bot for financial simulation, stock trading, NFTs, casin
 - **Rewards**: Earn bonuses and recognition for accomplishments
 - **Social Features**: Compare achievements with other users
 
-### 💎 Gems & Lootboxes
-- **Daily Gems**: Claim daily gem bonuses
-- **Lootboxes**: Open bronze, silver, and gold lootboxes
-- **Special Rewards**: Gem-based reward system
-- **History Tracking**: Monitor gem earnings and spending
+### 💎 Gems & Lootbox Shop
+- **Interactive Shop**: Browse lootboxes with advanced UI and navigation
+- **Multiple Tiers**: 7 lootbox types from Starter ($250) to Mythic ($50K)
+- **Dual Payment**: Pay with wallet money or gems for better value
+- **Bulk Purchasing**: Buy up to 50 boxes at once with bulk discounts
+- **Smart Analytics**: ROI calculator and purchase history tracking
+- **Daily Gems**: Claim daily gem bonuses with streak multipliers
+- **Free Boxes**: Weekly free boxes and milestone rewards
+- **Statistics Dashboard**: Monitor spending patterns and rewards earned
 
 ### 🛡️ Security & Analytics
 - **Fraud Detection**: Advanced monitoring for suspicious activities
@@ -160,10 +164,13 @@ A comprehensive Discord bot for financial simulation, stock trading, NFTs, casin
 - `!my_achievements` / `!myach` / `!mybadges` - Detailed achievement progress
 - `!achievement_info <name>` / `!achinfo` - Get info about specific achievement
 
-### 💎 Gems & Lootboxes
-- `!gems` - Check your gem balance & history
-- `!daily_gems` / `!dgems` / `!claim_gems` - Claim daily gem bonus
-- `!open_box <type>` - Open lootboxes (bronze/silver/gold)
+### 💎 Gems & Lootbox Shop
+- `!shop` / `!store` / `!lootshop` - Browse interactive lootbox shop with advanced UI
+- `!gems` - Check your gem balance & detailed earning history
+- `!daily_gems` / `!dgems` / `!claim_gems` - Claim daily gem bonus with streak multipliers
+- `!open_box <type> [currency]` - Open lootboxes (starter/bronze/silver/gold/platinum/diamond/mythic)
+- `!claim_free_box` / `!freebox` - Claim free weekly boxes and milestone rewards
+- `!lootbox_info` / `!boxinfo` - Comprehensive guide to all lootbox tiers and rewards
 
 ### 🏦 Server Bank Commands
 - `!serverbank` / `!sb` / `!sbank` - View server bank balance & contributors
@@ -294,6 +301,72 @@ Users can set personal risk management rules:
 - Inside and outside bets
 - Comprehensive payout system
 
+## 🛒 Lootbox Shop System
+
+### Interactive Shop Interface
+- **Advanced UI**: Navigate through lootbox tiers with interactive buttons
+- **Quick Purchase Modal**: Buy multiple boxes with customizable payment methods
+- **Statistics Dashboard**: Track purchase history and ROI calculations
+- **Free Box Claims**: Access weekly free boxes and milestone rewards
+
+### Lootbox Tiers & Pricing
+
+| Tier | Wallet Cost | Gem Cost | NFT Chance | Rarity | Gem Rewards | Coin Rewards |
+|------|-------------|----------|------------|--------|-------------|---------------|
+| 📦 **Starter** | $250 | Free | 30% | Common | 5-15 | $50-200 |
+| 🟫 **Bronze** | $500 | 15 | 40% | Uncommon | 8-20 | $100-400 |
+| ⚪ **Silver** | $2,000 | 50 | 55% | Uncommon | 20-40 | $500-1,500 |
+| 🟡 **Gold** | $5,000 | 120 | 70% | Rare | 35-75 | $2,000-8,000 |
+| 🔘 **Platinum** | $12,000 | 250 | 85% | Epic | 75-150 | $5,000-15,000 |
+| 💎 **Diamond** | $25,000 | 500 | 95% | Legendary | 150-300 | $10,000-30,000 |
+| 🌟 **Mythic** | $50,000 | 1,000 | 99% | Mythic | 300-600 | $25,000-75,000 |
+
+### Advanced Features
+
+#### Bulk Purchasing
+- Purchase up to 50 lootboxes at once
+- Streamlined reward processing
+- Consolidated results display
+
+#### Payment Flexibility
+- **Wallet Money**: Standard currency for all tiers
+- **Gems**: Premium currency offering better value
+- **Smart Recommendations**: ROI calculator helps choose optimal payment method
+
+#### Rarity Boosting
+- Premium boxes (Platinum/Diamond/Mythic) guarantee rare NFT rarities
+- Higher tier purchases increase chances for Epic/Legendary/Mythic NFTs
+- Progressive reward scaling based on box tier
+
+### Shop Commands
+
+```
+/shop                          # Open interactive shop interface
+/open_box gold gems           # Open gold box with gems
+/claim_free_box               # Claim weekly free boxes
+/lootbox_info                 # View complete tier guide
+```
+
+### Usage Examples
+
+```bash
+# Browse the interactive shop
+!shop
+
+# Quick purchase through modal (quantity up to 50)
+# Click "Quick Buy" button in shop interface
+
+# Open specific box types
+!open_box starter wallet      # Free starter box
+!open_box platinum gems       # Premium box with gems
+
+# View your purchase statistics
+# Click "My Stats" in shop interface
+
+# Claim free rewards
+!claim_free_box               # Weekly free boxes
+```
+
 ## ⚙️ Configuration
 
 ### Bot Settings
@@ -343,6 +416,11 @@ Users can set personal risk management rules:
 **Previous Version**: 0.69.420-pre alpha
 
 ### Recent Updates
+- ✅ **Interactive Lootbox Shop** - Advanced UI with bulk purchasing, ROI calculator, and statistics
+- ✅ **Enhanced Lootbox System** - 7 tiers from Starter to Mythic with dual payment options
+- ✅ **Shop Statistics Dashboard** - Track purchase history and spending patterns
+- ✅ **Bulk Purchase System** - Buy up to 50 lootboxes with streamlined processing
+- ✅ **Free Box Rewards** - Weekly free boxes and milestone achievement rewards
 - ✅ Server Banking System - Community funds with admin controls
 - ✅ Achievement System - Unlockable badges and progress tracking
 - ✅ Gems & Lootboxes - Daily gems and reward boxes

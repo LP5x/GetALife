@@ -642,14 +642,33 @@ class HelpView(ui.View):
                 ),
                 inline=False
             ).add_field(
-                name="💎 Gems & Lootboxes",
+                name="💎 Gems & Lootbox Shop",
                 value=(
                     "`!gems` - Check your gem balance & history\n"
                     "`!daily_gems` / `!dgems` / `!claim_gems` - Claim daily gem bonus\n"
+                    "`!shop` / `!store` / `!lootshop` - Browse interactive lootbox shop\n"
                     "`!open_box` / `!openbox` / `!box <type> [currency]` - Open lootboxes\n"
                     "`!claim_free_box` / `!freebox` / `!claimbox` - Claim free milestone boxes\n"
-                    "`!lootbox_info` / `!boxinfo` / `!lootboxes` - View lootbox guide\n"
-                    "`!copy_trade <user>` - Copy another user's trading strategies"
+                    "`!lootbox_info` / `!boxinfo` / `!lootboxes` - View lootbox guide"
+                ),
+                inline=False
+            ).add_field(
+                name="🛒 Shop Features",
+                value=(
+                    "• **Interactive UI** - Navigate with buttons & modals\n"
+                    "• **Bulk Purchasing** - Buy up to 50 boxes at once\n"
+                    "• **Payment Options** - Use wallet money or gems\n"
+                    "• **Statistics Tracking** - Monitor your purchase history\n"
+                    "• **ROI Calculator** - See value propositions\n"
+                    "• **Quick Actions** - Fast purchases & free box claims"
+                ),
+                inline=False
+            ).add_field(
+                name="🔄 Advanced Trading",
+                value=(
+                    "`!copy_trade <user>` - Copy another user's trading strategies\n"
+                    "`!auto_trading` / `!autotrading` - Access automation system\n"
+                    "`!set_risk <stop%> <profit%>` - Configure risk management"
                 ),
                 inline=False
             ).add_field(
@@ -677,6 +696,7 @@ class HelpView(ui.View):
                     "`!balance` / `!bal` - Financial dashboard\n"
                     "`!salary` / `!sal` - Claim salary\n"
                     "`!invest` / `!inv AAPL 1000` - Invest in stocks\n"
+                    "`!shop` / `!store` - Interactive lootbox shop\n"
                     "`!open_box bronze` - Open lootboxes\n"
                     "`!claim_free_box` - Claim free milestone boxes\n"
                     "`!slots` / `!slot 100` - Play slot machine\n"
@@ -7939,7 +7959,371 @@ async def claim_free_box(interaction: discord.Interaction):
         await interaction.response.send_message("❌ Error claiming free boxes!", ephemeral=True)
         print(f"Free box claim error: {e}")
 
-@bot.tree.command(name="lootbox_info", description="View lootbox tiers, prices, and earning methods")
+# ==================== LOOTBOX SHOP SYSTEM ====================
+
+class LootboxShopView(ui.View):
+    """Interactive lootbox shop interface"""
+    
+    def __init__(self, user_id):
+        super().__init__(timeout=300)
+        self.user_id = user_id
+        self.current_page = 0
+        self.boxes_per_page = 3
+        self.box_types = list(LOOTBOX_CONFIG.keys())
+    
+    def get_shop_embed(self):
+        """Create shop embed with current page of lootboxes"""
+        start_idx = self.current_page * self.boxes_per_page
+        end_idx = min(start_idx + self.boxes_per_page, len(self.box_types))
+        current_boxes = self.box_types[start_idx:end_idx]
+        
+        embed = discord.Embed(
+            title="🛒 GetAlife Lootbox Shop",
+            description="Premium lootboxes with guaranteed rewards! Choose your payment method wisely.",
+            color=discord.Color.gold()
+        )
+        
+        for box_type in current_boxes:
+            box_data = LOOTBOX_CONFIG[box_type]
+            
+            # Calculate value proposition
+            avg_gems = (box_data['gem_min'] + box_data['gem_max']) / 2
+            avg_coins = (box_data['coin_min'] + box_data['coin_max']) / 2
+            total_value = avg_coins + (avg_gems * 50)  # Assume 1 gem = $50
+            
+            wallet_roi = ((total_value - box_data['wallet_cost']) / box_data['wallet_cost'] * 100) if box_data['wallet_cost'] > 0 else 0
+            
+            field_value = (
+                f"💰 **Wallet Cost:** ${box_data['wallet_cost']:,}\n"
+                f"💎 **Gem Cost:** {box_data['gem_cost']:,} gems\n"
+                f"🎁 **Rewards:** {avg_gems:.0f} gems + ${avg_coins:,}\n"
+                f"🖼️ **NFT Chance:** {box_data['nft_chance']*100:.0f}%\n"
+                f"📊 **ROI (Wallet):** {wallet_roi:+.1f}%\n"
+                f"🌟 **Rarity Tier:** {box_data['rarity']}"
+            )
+            
+            embed.add_field(
+                name=f"{box_data['emoji']} {box_data['name']}",
+                value=field_value,
+                inline=True
+            )
+        
+        embed.add_field(
+            name="💡 Pro Tips",
+            value=(
+                "• Gems offer better value than wallet money!\n"
+                "• Higher tier boxes have better NFT chances\n"
+                "• Premium boxes guarantee rare NFT rarities"
+            ),
+            inline=False
+        )
+        
+        embed.set_footer(text=f"Page {self.current_page + 1}/{(len(self.box_types) + self.boxes_per_page - 1) // self.boxes_per_page} • Use buttons to navigate and purchase")
+        
+        return embed
+    
+    def update_buttons(self):
+        """Update button states based on current page"""
+        max_pages = (len(self.box_types) + self.boxes_per_page - 1) // self.boxes_per_page
+        
+        # Enable/disable navigation buttons
+        for item in self.children:
+            if hasattr(item, 'custom_id'):
+                if item.custom_id == 'prev_page':
+                    item.disabled = self.current_page == 0
+                elif item.custom_id == 'next_page':
+                    item.disabled = self.current_page >= max_pages - 1
+    
+    @ui.button(label="◀️ Previous", style=discord.ButtonStyle.gray, custom_id="prev_page")
+    async def previous_page(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your shop!", ephemeral=True)
+            return
+        
+        if self.current_page > 0:
+            self.current_page -= 1
+            self.update_buttons()
+            embed = self.get_shop_embed()
+            await interaction.response.edit_message(embed=embed, view=self)
+        else:
+            await interaction.response.defer()
+    
+    @ui.button(label="▶️ Next", style=discord.ButtonStyle.gray, custom_id="next_page")
+    async def next_page(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your shop!", ephemeral=True)
+            return
+        
+        max_pages = (len(self.box_types) + self.boxes_per_page - 1) // self.boxes_per_page
+        if self.current_page < max_pages - 1:
+            self.current_page += 1
+            self.update_buttons()
+            embed = self.get_shop_embed()
+            await interaction.response.edit_message(embed=embed, view=self)
+        else:
+            await interaction.response.defer()
+    
+    @ui.button(label="🛒 Quick Buy", style=discord.ButtonStyle.green, emoji="💰")
+    async def quick_buy(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your shop!", ephemeral=True)
+            return
+        
+        await interaction.response.send_modal(QuickBuyModal(self.user_id))
+    
+    @ui.button(label="🎁 Free Boxes", style=discord.ButtonStyle.blurple, emoji="🆓")
+    async def claim_free_boxes(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your shop!", ephemeral=True)
+            return
+        
+        await claim_free_box(interaction)
+    
+    @ui.button(label="📊 My Stats", style=discord.ButtonStyle.secondary, emoji="📈")
+    async def view_stats(self, interaction: discord.Interaction, button: ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("This is not your shop!", ephemeral=True)
+            return
+        
+        data = get_user_data(interaction.user.id)
+        stats = data.get('lootbox_stats', {})
+        
+        if not stats:
+            await interaction.response.send_message("📊 You haven't opened any lootboxes yet! Visit the shop to get started.", ephemeral=True)
+            return
+        
+        embed = discord.Embed(
+            title="📊 Your Lootbox Statistics",
+            description="Track your lootbox opening history and rewards",
+            color=discord.Color.blue()
+        )
+        
+        total_opened = sum(stats.values())
+        total_spent_wallet = sum(LOOTBOX_CONFIG[box]['wallet_cost'] * count for box, count in stats.items())
+        
+        embed.add_field(
+            name="📦 Boxes Opened",
+            value=f"**Total:** {total_opened:,} boxes\n**Wallet Spent:** ${total_spent_wallet:,}",
+            inline=True
+        )
+        
+        # Individual box stats
+        box_breakdown = []
+        for box_type, count in stats.items():
+            if count > 0:
+                box_data = LOOTBOX_CONFIG[box_type]
+                box_breakdown.append(f"{box_data['emoji']} {box_data['name']}: {count:,}")
+        
+        if box_breakdown:
+            embed.add_field(
+                name="📈 Breakdown by Type",
+                value="\n".join(box_breakdown[:10]),  # Limit to prevent embed overflow
+                inline=True
+            )
+        
+        embed.add_field(
+            name="💰 Current Balance",
+            value=f"Wallet: ${data['wallet']:,.2f}\nGems: {data.get('gems', 0):,}",
+            inline=True
+        )
+        
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+class QuickBuyModal(ui.Modal, title='Quick Purchase Lootbox'):
+    """Modal for quick lootbox purchases"""
+    
+    def __init__(self, user_id):
+        super().__init__()
+        self.user_id = user_id
+    
+    box_type = ui.TextInput(
+        label='Lootbox Type',
+        placeholder='starter, bronze, silver, gold, platinum, diamond, mythic',
+        max_length=20
+    )
+    
+    quantity = ui.TextInput(
+        label='Quantity',
+        placeholder='How many boxes? (1-50)',
+        default='1',
+        max_length=2
+    )
+    
+    payment_method = ui.TextInput(
+        label='Payment Method',
+        placeholder='wallet or gems',
+        default='wallet',
+        max_length=10
+    )
+    
+    async def on_submit(self, interaction: discord.Interaction):
+        try:
+            box_type = self.box_type.value.lower().strip()
+            quantity = int(self.quantity.value.strip())
+            payment_method = self.payment_method.value.lower().strip()
+            
+            # Validation
+            if box_type not in LOOTBOX_CONFIG:
+                await interaction.response.send_message(
+                    f"❌ Invalid box type! Available: {', '.join(LOOTBOX_CONFIG.keys())}",
+                    ephemeral=True
+                )
+                return
+            
+            if quantity < 1 or quantity > 50:
+                await interaction.response.send_message("❌ Quantity must be between 1-50!", ephemeral=True)
+                return
+            
+            if payment_method not in ['wallet', 'gems']:
+                await interaction.response.send_message("❌ Payment method must be 'wallet' or 'gems'!", ephemeral=True)
+                return
+            
+            data = get_user_data(interaction.user.id)
+            box_data = LOOTBOX_CONFIG[box_type]
+            
+            # Calculate total cost
+            if payment_method == 'gems':
+                total_cost = box_data['gem_cost'] * quantity
+                if box_type == "starter" and total_cost == 0:
+                    await interaction.response.send_message("❌ Starter boxes cannot be purchased with gems!", ephemeral=True)
+                    return
+                if data.get('gems', 0) < total_cost:
+                    await interaction.response.send_message(
+                        f"❌ Need {total_cost:,} gems! You have {data.get('gems', 0):,} gems.",
+                        ephemeral=True
+                    )
+                    return
+            else:  # wallet
+                total_cost = box_data['wallet_cost'] * quantity
+                if data['wallet'] < total_cost:
+                    await interaction.response.send_message(
+                        f"❌ Need ${total_cost:,}! You have ${data['wallet']:,.2f}.",
+                        ephemeral=True
+                    )
+                    return
+            
+            # Process bulk purchase
+            await interaction.response.defer()
+            
+            total_gems_earned = 0
+            total_coins_earned = 0
+            nfts_obtained = []
+            
+            for i in range(quantity):
+                # Deduct cost (only on first iteration to avoid double-charging)
+                if i == 0:
+                    if payment_method == 'gems':
+                        data['gems'] -= total_cost
+                    else:
+                        data['wallet'] -= total_cost
+                
+                # Generate rewards
+                gems = random.randint(box_data['gem_min'], box_data['gem_max'])
+                coins = random.randint(box_data['coin_min'], box_data['coin_max'])
+                
+                total_gems_earned += gems
+                total_coins_earned += coins
+                
+                # NFT chance
+                if random.random() < box_data['nft_chance']:
+                    nft = await generate_nft()
+                    # Higher tier boxes get rarity boosts
+                    if box_type in ['platinum', 'diamond', 'mythic']:
+                        rarity_boost = random.choice(['Rare', 'Epic', 'Legendary'] if box_type == 'platinum' else 
+                                                   ['Epic', 'Legendary', 'Mythic'] if box_type == 'diamond' else 
+                                                   ['Legendary', 'Mythic'])
+                        nft['rarity'] = rarity_boost
+                    
+                    data.setdefault('nfts', {})[nft['id']] = nft
+                    nfts_obtained.append(nft)
+            
+            # Apply all rewards
+            data.setdefault('gems', 0)
+            data['gems'] += total_gems_earned
+            data['wallet'] += total_coins_earned
+            
+            # Update statistics
+            data.setdefault('lootbox_stats', {})
+            data['lootbox_stats'].setdefault(box_type, 0)
+            data['lootbox_stats'][box_type] += quantity
+            
+            update_user_data(interaction.user.id, data)
+            
+            # Create result embed
+            embed = discord.Embed(
+                title=f"🎉 Bulk Purchase Complete!",
+                description=f"Opened {quantity}x {box_data['emoji']} {box_data['name']}",
+                color=box_data['color']
+            )
+            
+            embed.add_field(
+                name="💰 Total Cost",
+                value=f"{total_cost:,} {'gems' if payment_method == 'gems' else 'dollars'}",
+                inline=True
+            )
+            
+            embed.add_field(
+                name="🎁 Total Rewards",
+                value=f"💎 {total_gems_earned:,} gems\n💰 ${total_coins_earned:,}",
+                inline=True
+            )
+            
+            embed.add_field(
+                name="💼 New Balance",
+                value=f"Wallet: ${data['wallet']:,}\nGems: {data['gems']:,}",
+                inline=True
+            )
+            
+            if nfts_obtained:
+                nft_list = [f"🖼️ {nft['rarity']} {nft['name']}" for nft in nfts_obtained[:5]]
+                if len(nfts_obtained) > 5:
+                    nft_list.append(f"... and {len(nfts_obtained) - 5} more!")
+                
+                embed.add_field(
+                    name=f"🌟 NFTs Obtained ({len(nfts_obtained)})",
+                    value="\n".join(nft_list),
+                    inline=False
+                )
+            
+            embed.set_footer(text=f"Thanks for shopping! Use /nft_collection to view your NFTs.")
+            
+            await interaction.followup.send(embed=embed)
+            
+        except ValueError:
+            await interaction.response.send_message("❌ Invalid quantity! Please enter a number between 1-50.", ephemeral=True)
+        except Exception as e:
+            await interaction.response.send_message("❌ Error processing purchase!", ephemeral=True)
+            print(f"Quick buy error: {e}")
+
+@bot.tree.command(name="shop", description="🛒 Browse and purchase lootboxes from the premium shop!")
+async def shop(interaction: discord.Interaction):
+    """Interactive lootbox shop with advanced features"""
+    try:
+        view = LootboxShopView(interaction.user.id)
+        view.update_buttons()
+        embed = view.get_shop_embed()
+        
+        await interaction.response.send_message(embed=embed, view=view)
+        
+    except Exception as e:
+        await interaction.response.send_message("❌ Error loading shop!", ephemeral=True)
+        print(f"Shop error: {e}")
+
+@bot.command(aliases=['shop', 'store', 'lootshop'])
+async def shop_prefix(ctx):
+    """Prefix version of shop command"""
+    try:
+        view = LootboxShopView(ctx.author.id)
+        view.update_buttons()
+        embed = view.get_shop_embed()
+        
+        await ctx.send(embed=embed, view=view)
+        
+    except Exception as e:
+        await ctx.send("❌ Error loading shop!")
+        print(f"Shop prefix error: {e}")
+
+@bot.tree.command(name="lootbox_info", description="See all available lootboxes, prices, and rewards!")
 async def lootbox_info(interaction: discord.Interaction):
     """Display comprehensive lootbox information"""
     try:
@@ -8400,6 +8784,96 @@ async def help_slash(interaction: discord.Interaction):
     view = HelpView(interaction.user.id, is_admin)
     embed = view.get_embed(0)
     await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+
+# Add missing prefix command counterparts
+@bot.command(aliases=['toggle_trade', 'toggletrade', 'autotrading'])
+async def toggle_trading(ctx):
+    """Prefix command to toggle automated trading"""
+    data = get_user_data(ctx.author.id)
+    auto_trading = data.setdefault("auto_trading", {})
+    
+    auto_trading["enabled"] = not auto_trading.get("enabled", False)
+    update_user_data(ctx.author.id, data)
+    
+    status = "enabled" if auto_trading["enabled"] else "disabled"
+    await ctx.send(f"🤖 Automated trading {status}!")
+
+@bot.command(aliases=['setrisk', 'risk_management'])
+async def set_risk(ctx, stop_loss: float, take_profit: float):
+    """Prefix command to set risk management parameters"""
+    try:
+        # Validate ranges
+        if not (0 < stop_loss <= 100):
+            await ctx.send("❌ Stop loss must be between 0% and 100%!")
+            return
+        if not (0 < take_profit <= 100):
+            await ctx.send("❌ Take profit must be between 0% and 100%!")
+            return
+        
+        # Update user data
+        data = get_user_data(ctx.author.id)
+        auto_trading = data.setdefault("auto_trading", {})
+        auto_trading["stop_loss"] = stop_loss / 100  # Convert to fraction
+        auto_trading["take_profit"] = take_profit / 100  # Convert to fraction
+        update_user_data(ctx.author.id, data)
+        
+        embed = discord.Embed(
+            title="✅ Risk Management Updated",
+            description="Your automated trading risk parameters have been configured",
+            color=discord.Color.green()
+        )
+        
+        embed.add_field(
+            name="📊 New Settings",
+            value=f"📉 **Stop Loss:** {stop_loss}%\n📈 **Take Profit:** {take_profit}%",
+            inline=False
+        )
+        
+        embed.add_field(
+            name="💡 Info",
+            value="These settings apply to all your automated trading strategies",
+            inline=False
+        )
+        
+        await ctx.send(embed=embed)
+        
+    except Exception as e:
+        await ctx.send(f"❌ Error updating risk management: {str(e)}")
+
+@bot.command(aliases=['gamblingstats', 'casinostats'])
+async def gambling_stats(ctx):
+    """Prefix command to show gambling statistics"""
+    data = get_user_data(ctx.author.id)
+    gambling_stats = data.get("gambling", {})
+    
+    embed = discord.Embed(
+        title="🎰 Your Gambling Statistics",
+        description="Complete overview of your casino performance",
+        color=discord.Color.gold()
+    )
+    
+    games_played = gambling_stats.get('games_played', 0)
+    total_won = gambling_stats.get('total_won', 0)
+    total_lost = gambling_stats.get('total_lost', 0)
+    net_profit = total_won - total_lost
+    
+    embed.add_field(
+        name="🎯 Performance Overview",
+        value=f"```diff\n{'+ ' if net_profit >= 0 else '- '}Net P&L: ${abs(net_profit):,.2f}\n+ Total Won: ${total_won:,.2f}\n- Total Lost: ${total_lost:,.2f}\nGames Played: {games_played}```",
+        inline=False
+    )
+    
+    if games_played > 0:
+        win_rate = (total_won / (total_won + total_lost) * 100) if (total_won + total_lost) > 0 else 0
+        avg_bet = (total_won + total_lost) / games_played if games_played > 0 else 0
+        
+        embed.add_field(
+            name="📊 Statistics",
+            value=f"**Win Rate:** {win_rate:.1f}%\n**Average Bet:** ${avg_bet:,.2f}\n**Biggest Win:** ${gambling_stats.get('biggest_win', 0):,.2f}",
+            inline=True
+        )
+    
+    await ctx.send(embed=embed)
 
 # --- SLASH COMMANDS END ---
 
