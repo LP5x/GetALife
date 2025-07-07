@@ -98,13 +98,20 @@ def parse_amount(amount_str):
 
 @bot.tree.command(name="give_money", description="[Admin] Give money to any user (wallet)")
 @app_commands.describe(user="User to give money to", amount="Amount to give")
-async def give_money_slash(interaction: discord.Interaction, user: discord.User, amount: float):
+async def give_money_slash(interaction: discord.Interaction, user: discord.User, amount: str):
     if not is_admin(interaction):
         await interaction.response.send_message("You are not authorized to use this command.", ephemeral=True)
         return
-    if amount <= 0:
-        await interaction.response.send_message("Amount must be positive.", ephemeral=True)
+    
+    try:
+        parsed_amount = parse_amount(amount)
+        if parsed_amount <= 0:
+            await interaction.response.send_message("Amount must be positive.", ephemeral=True)
+            return
+    except ValueError as e:
+        await interaction.response.send_message(f"Invalid amount format! Use numbers or k/m/b/t suffixes (e.g., 5k, 2.5m)", ephemeral=True)
         return
+        
     # Try to get Member object for mention formatting, fallback to User
     member = None
     if interaction.guild:
@@ -112,9 +119,9 @@ async def give_money_slash(interaction: discord.Interaction, user: discord.User,
     if member is None:
         member = user
     data = get_user_data(user.id)
-    data['wallet'] += amount
+    data['wallet'] += parsed_amount
     update_user_data(user.id, data)
-    await interaction.response.send_message(f"Gave ${amount:.2f} to {member.mention} (wallet).", ephemeral=True)
+    await interaction.response.send_message(f"Gave ${parsed_amount:.2f} to {member.mention} (wallet).", ephemeral=True)
     
 
 @bot.command(name="leaderboard", aliases=["ldb"])
@@ -270,13 +277,20 @@ async def send_server_filtered_leaderboard(guild, send, show_buttons=False):
 
 @bot.tree.command(name="give_stock", description="[Admin] Give stock investment to any user")
 @app_commands.describe(user="User to give stock to", symbol="Stock symbol", amount="Amount to invest in the stock")
-async def give_stock_slash(interaction: discord.Interaction, user: discord.User, symbol: str, amount: float):
+async def give_stock_slash(interaction: discord.Interaction, user: discord.User, symbol: str, amount: str):
     if not is_admin(interaction):
         await interaction.response.send_message("You are not authorized to use this command.", ephemeral=True)
         return
-    if amount <= 0:
-        await interaction.response.send_message("Amount must be positive.", ephemeral=True)
+    
+    try:
+        parsed_amount = parse_amount(amount)
+        if parsed_amount <= 0:
+            await interaction.response.send_message("Amount must be positive.", ephemeral=True)
+            return
+    except ValueError as e:
+        await interaction.response.send_message(f"Invalid amount format! Use numbers or k/m/b/t suffixes (e.g., 5k, 2.5m)", ephemeral=True)
         return
+        
     symbol = symbol.upper()
     # Try to get Member object for mention formatting, fallback to User
     member = None
@@ -296,11 +310,11 @@ async def give_stock_slash(interaction: discord.Interaction, user: discord.User,
                     data = get_user_data(user.id)
                     if symbol not in data['stocks']:
                         data['stocks'][symbol] = {"invested": 0.0, "shares": 0.0}
-                    shares = amount / price
+                    shares = parsed_amount / price
                     data['stocks'][symbol]['shares'] += shares
-                    data['stocks'][symbol]['invested'] += amount
+                    data['stocks'][symbol]['invested'] += parsed_amount
                     update_user_data(user.id, data)
-                    await interaction.response.send_message(f"Gave ${amount:.2f} worth of {symbol} ({shares:.4f} shares at ${price:.2f}) to {member.mention}.", ephemeral=True)
+                    await interaction.response.send_message(f"Gave ${parsed_amount:.2f} worth of {symbol} ({shares:.4f} shares at ${price:.2f}) to {member.mention}.", ephemeral=True)
                 else:
                     await interaction.response.send_message("Invalid stock symbol.", ephemeral=True)
             else:
@@ -308,28 +322,42 @@ async def give_stock_slash(interaction: discord.Interaction, user: discord.User,
 
 # --- ADMIN CLASSIC COMMANDS ---
 @bot.command()
-async def give_money(ctx, user: discord.Member, amount: float):
+async def give_money(ctx, user: discord.Member, amount: str):
     """Admin only: Give money to any user (wallet)."""
     if str(ctx.author.id) not in ADMIN_IDS:
         await ctx.send("You are not authorized to use this command.")
         return
-    if amount <= 0:
-        await ctx.send("Amount must be positive.")
+    
+    try:
+        parsed_amount = parse_amount(amount)
+        if parsed_amount <= 0:
+            await ctx.send("Amount must be positive.")
+            return
+    except ValueError as e:
+        await ctx.send(f"Invalid amount format! Use numbers or k/m/b/t suffixes (e.g., 5k, 2.5m)")
         return
+        
     data = get_user_data(user.id)
-    data['wallet'] += amount
+    data['wallet'] += parsed_amount
     update_user_data(user.id, data)
-    await ctx.send(f"Gave ${amount:.2f} to {user.mention} (wallet).")
+    await ctx.send(f"Gave ${parsed_amount:.2f} to {user.mention} (wallet).")
 
 @bot.command()
-async def give_stock(ctx, user: discord.Member, symbol: str, amount: float):
+async def give_stock(ctx, user: discord.Member, symbol: str, amount: str):
     """Admin only: Give stock investment to any user."""
     if str(ctx.author.id) not in ADMIN_IDS:
         await ctx.send("You are not authorized to use this command.")
         return
-    if amount <= 0:
-        await ctx.send("Amount must be positive.")
+    
+    try:
+        parsed_amount = parse_amount(amount)
+        if parsed_amount <= 0:
+            await ctx.send("Amount must be positive.")
+            return
+    except ValueError as e:
+        await ctx.send(f"Invalid amount format! Use numbers or k/m/b/t suffixes (e.g., 5k, 2.5m)")
         return
+        
     symbol = symbol.upper()
     
     # Get current stock price
@@ -343,11 +371,11 @@ async def give_stock(ctx, user: discord.Member, symbol: str, amount: float):
                     data = get_user_data(user.id)
                     if symbol not in data['stocks']:
                         data['stocks'][symbol] = {"invested": 0.0, "shares": 0.0}
-                    shares = amount / price
+                    shares = parsed_amount / price
                     data['stocks'][symbol]['shares'] += shares
-                    data['stocks'][symbol]['invested'] += amount
+                    data['stocks'][symbol]['invested'] += parsed_amount
                     update_user_data(user.id, data)
-                    await ctx.send(f"Gave ${amount:.2f} worth of {symbol} ({shares:.4f} shares at ${price:.2f}) to {user.mention}.")
+                    await ctx.send(f"Gave ${parsed_amount:.2f} worth of {symbol} ({shares:.4f} shares at ${price:.2f}) to {user.mention}.")
                 else:
                     await ctx.send("Invalid stock symbol.")
             else:
