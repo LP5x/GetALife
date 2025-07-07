@@ -1,6 +1,11 @@
 # GetAlife Discord Bot 🚀
 
 [![Version](https://img.shields.io/badge/version-1.0.0--beta-blue.svg)](https://github.com/lp5x/GetAlife)
+![Python](https://img.shields.io/badge/python-3.12-blue)
+![License](https://img.shields.io/github/license/LP5x/GetAlife)
+![Issues](https://img.shields.io/github/issues/LP5x/GetAlife)
+![Last Commit](https://img.shields.io/github/last-commit/LP5x/GetAlife)
+
 [![Discord](https://img.shields.io/badge/Discord-Bot-7289DA.svg)](https://discord.com)
 [![Python](https://img.shields.io/badge/Python-3.8+-green.svg)](https://python.org)
 
@@ -117,13 +122,16 @@ A comprehensive Discord bot for financial simulation, stock trading, NFTs, casin
 
 ## 📝 Commands
 
-### 💵 Core Commands
-- `!help` - Display comprehensive help menu with pagination
-- `!salary` / `!sal` - Claim your salary (12h cooldown, streak bonus)
-- `!balance` / `!bal` - Show your elite financial dashboard
-- `!analytics` / `!stats` / `!performance` - Advanced performance analytics
-- `!leaderboard` / `!ldb` - Global net worth rankings
-- `!serverleaderboard` / `!sldb` - Server-specific rankings
+### 💵 Commands by Category
+
+| 💵 Command       | Description                           |
+|-----------------|---------------------------------------|
+| `!help`         | Display comprehensive help with pagination |
+| `!salary` / `!sal` | Claim your 12h salary               |
+| `!balance` / `!bal` | Check wallet, bank, FD             |
+| `!analytics` / `!stats` / `!performance` | Performance analytics |
+| `!leaderboard` / `!ldb` | Global ranking by net worth   |
+| `!serverleaderboard` / `!sldb` | Server-specific rankings |
 
 ### 🏦 Banking Commands
 - `!deposit_bank` / `!dbk <amount>` - Deposit money to bank
@@ -443,11 +451,33 @@ Users can set personal risk management rules:
 - 🔄 Social trading features
 - 🔄 Mobile app integration
 
+## 💬 Community & Support Enhancements
+
+### FAQ Section
+
+Common questions:
+
+- **How do I reset my data?**
+  
+- **What if I lose my NFTs?**
+  
+- **How to disable casino?**
+
 ## 🤝 Contributing
 
 ### Core Team
-- **lp5x** - Original Owner & System Architecture
-- **itz-affan** - Lead Developer & Feature Implementation
+- **lp5x** - Original Owner  26 System Architecture
+- **itz-affan** - Lead Developer  26 Feature Implementation
+
+### Contribution Examples
+
+```bash
+# Example: Add a new casino game
+- Fork repo
+- Create feature branch
+- Add your game to `casino/`
+- Test locally with `python bot.py`
+```
 
 ### How to Contribute
 1. Fork the repository
