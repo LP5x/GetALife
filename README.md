@@ -23,11 +23,13 @@ A comprehensive Discord bot for financial simulation, stock trading, NFTs, casin
 ## ✨ Features
 
 ### 💰 Financial System
-- **Virtual Economy**: Earn, spend, and manage virtual currency
-- **Stock Trading**: Real-time stock market integration with live data
-- **Portfolio Management**: Track investments and performance
-- **Fixed Deposits**: Earn interest on time-locked investments
+- **Virtual Economy**: Earn salary every 12 hours with streak bonuses
+- **Banking System**: Deposit and withdraw from secure bank accounts
+- **Fixed Deposits**: Time-locked investments with higher returns (5-10% daily)
+- **Stock Trading**: Real-time stock market integration with live data from Finnhub
+- **Portfolio Management**: Track investments and performance with detailed analytics
 - **Leaderboards**: Global and server-specific wealth rankings
+- **Server Banking**: Community funds that admins can manage
 
 ### 🤖 Automated Trading System
 - **Multiple Strategies**: Momentum, Mean Reversion, and Breakout strategies
@@ -35,23 +37,39 @@ A comprehensive Discord bot for financial simulation, stock trading, NFTs, casin
 - **Risk Management**: Configurable stop-loss and take-profit levels
 - **Real-time Execution**: Automated trading with live market data
 - **Performance Analytics**: Track strategy performance and statistics
+- **Copy Trading**: Copy successful traders' strategies
 
 ### 🎨 NFT Marketplace
-- **Minting System**: Create unique NFTs with rarity tiers
-- **Marketplace**: Buy, sell, and trade NFTs with other users
-- **Auctions**: Time-based auction system for rare NFTs
+- **Minting System**: Create unique NFTs with 6 rarity tiers (Common to Mythic)
+- **4 Collections**: CryptoAnimals, DigitalArt, GameItems, VirtualReal
+- **Global Marketplace**: Buy, sell, and trade NFTs with all users
 - **Collection Management**: View and manage your NFT portfolio
+- **Rarity-based Pricing**: Values from $100 (Common) to $250,000 (Mythic)
 
 ### 🎲 Casino Games
-- **Slots**: Classic slot machine with various themes
-- **Dice**: Simple dice rolling games with multipliers
-- **Roulette**: European roulette with comprehensive betting options
+- **Slots**: 7-symbol slot machine with up to 100x multipliers
+- **Dice**: High/Low prediction game with 2x payouts
+- **Roulette**: European roulette with comprehensive betting (2x-36x payouts)
 - **Statistics**: Track your gambling performance and winnings
+- **Responsible Gaming**: Built-in limits and performance tracking
+
+### 🏆 Achievement System
+- **Unlockable Badges**: Earn achievements for various milestones
+- **Progress Tracking**: Detailed achievement progress monitoring
+- **Rewards**: Earn bonuses and recognition for accomplishments
+- **Social Features**: Compare achievements with other users
+
+### 💎 Gems & Lootboxes
+- **Daily Gems**: Claim daily gem bonuses
+- **Lootboxes**: Open bronze, silver, and gold lootboxes
+- **Special Rewards**: Gem-based reward system
+- **History Tracking**: Monitor gem earnings and spending
 
 ### 🛡️ Security & Analytics
 - **Fraud Detection**: Advanced monitoring for suspicious activities
 - **User Analytics**: Comprehensive performance tracking
 - **Admin Controls**: Moderation and management tools
+- **Interactive UI**: Modern Discord UI with buttons and modals
 
 ## 🚀 Installation
 
@@ -95,35 +113,78 @@ A comprehensive Discord bot for financial simulation, stock trading, NFTs, casin
 
 ## 📝 Commands
 
-### General Commands
-- `/help` - Display all available commands
-- `/leaderboard` - View wealth rankings
-- `/profile [user]` - View user profile and stats
-- `/balance` - Check your current balance
+### 💵 Core Commands
+- `!help` - Display comprehensive help menu with pagination
+- `!salary` / `!sal` - Claim your salary (12h cooldown, streak bonus)
+- `!balance` / `!bal` - Show your elite financial dashboard
+- `!analytics` / `!stats` / `!performance` - Advanced performance analytics
+- `!leaderboard` / `!ldb` - Global net worth rankings
+- `!serverleaderboard` / `!sldb` - Server-specific rankings
 
-### Trading Commands
-- `/invest <symbol> <amount>` - Invest in stocks
-- `/withdraw <symbol> <amount>` - Sell stocks
-- `/portfolio` - View your stock portfolio
-- `/track <symbol>` - Track stock prices
-- `/deposit <amount> <duration>` - Create fixed deposit
+### 🏦 Banking Commands
+- `!deposit_bank` / `!dbk <amount>` - Deposit money to bank
+- `!withdraw_bank` / `!wbk <amount>` - Withdraw money from bank
+- `!deposit_fd` / `!dfd <amount> [duration]` - Create fixed deposit (7-365 days)
+- `!withdraw_fd` / `!wfd [fd_number]` - Withdraw specific FD
+- `!fd_status` / `!fds` - Check detailed FD status
 
-### Automated Trading
-- `/add_strategy <symbol> <budget> <type>` - Add trading strategy
-- `/toggle_trading` - Enable/disable automated trading
-- `/trading_status` - View trading system status
-- `/set_risk <stop_loss> <take_profit>` - Configure risk management
+### 📊 Stock Trading Commands
+- `!stock <symbol>` - Get current stock price
+- `!invest` / `!inv <symbol> <amount>` - Invest in stocks
+- `!sell <symbol> <shares>` - Sell stock shares
+- `!portfolio` / `!pf` - View detailed portfolio
+- `!track_stock <symbol>` - Track stock prices in channel
 
-### NFT Commands
-- `/mint_nft` - Mint a new NFT
-- `/my_nfts` - View your NFT collection
-- `/nft_marketplace` - Browse NFT marketplace
-- `/list_nft <token_id> <price>` - List NFT for sale
+### 🤖 Automated Trading
+- `!auto_trading` / `!autotrading` / `!autotrade` - Access automation system
+- `!add_strategy` / `!addstrat <symbol> <budget> <type>` - Add AI strategy
+- `!toggle_trading` / `!toggletrade` - Enable/disable automation
+- `!set_risk` / `!setrisk` / `!risk_management <stop%> <profit%>` - Configure risk
+- `!copy_trade <user>` - Copy another user's trading strategies
 
-### Casino Commands
-- `/slots <amount>` - Play slot machine
-- `/dice <amount> <prediction>` - Roll dice
-- `/roulette <amount> <bet_type> <bet_value>` - Play roulette
+### 🇺🗸 NFT Commands
+- `!nft_collection` / `!nfts` / `!collection` - View your collection
+- `!nft_mint` / `!mint` - Mint random NFT ($1,000)
+- `!nft_marketplace` / `!marketplace` / `!market` - Browse marketplace
+- `!nft_sell <id> <price>` - List NFT for sale
+
+### 🎲 Casino Commands
+- `!casino` / `!gambling` / `!games` - Access casino lobby
+- `!slots` / `!slot <bet>` - Slot machine (min $10)
+- `!dice` / `!diceroll <bet> <high/low>` - Dice prediction (min $5)
+- `!roulette` / `!roul <bet> <type>` - Roulette wheel (min $10)
+- `!gambling_stats` / `!gamblingstats` / `!casinostats` - View casino statistics
+
+### 🏆 Achievement & Social Commands
+- `!achievements` / `!achieve` / `!badges` - View your achievements
+- `!my_achievements` / `!myach` / `!mybadges` - Detailed achievement progress
+- `!achievement_info <name>` / `!achinfo` - Get info about specific achievement
+
+### 💎 Gems & Lootboxes
+- `!gems` - Check your gem balance & history
+- `!daily_gems` / `!dgems` / `!claim_gems` - Claim daily gem bonus
+- `!open_box <type>` - Open lootboxes (bronze/silver/gold)
+
+### 🏦 Server Bank Commands
+- `!serverbank` / `!sb` / `!sbank` - View server bank balance & contributors
+- `!serverbank_deposit <amount>` / `!sbd` / `!sbdeposit` - Contribute to server bank
+
+### 🔧 Admin Commands (Restricted)
+- `!give_money <user> <amount>` - Give money to user (wallet)
+- `!give_stock <user> <symbol> <amount>` - Give stock investment to user
+- `!serverbank_withdraw <amount>` / `!sbw` / `!sbwithdraw` - Withdraw from server bank
+- `!serverbank_pay <user> <amount>` / `!sbp` / `!sbpay` - Pay user from server bank
+- `/stock_split <symbol> <ratio>` - Trigger a stock split
+
+### 💱 Slash Commands
+All prefix commands are also available as slash commands (e.g., `/balance`, `/slots`, `/nft_mint`)
+
+### 💰 Money Formats
+- `1000` = $1,000
+- `5k` = $5,000  
+- `2.5m` = $2,500,000
+- `1b` = $1,000,000,000
+- `1t` = $1,000,000,000,000
 
 ## 🤖 Automated Trading System
 
@@ -197,11 +258,18 @@ Users can set personal risk management rules:
 ## 🎨 NFT System
 
 ### Rarity Tiers
-- **Common**: 60% chance
-- **Uncommon**: 25% chance
-- **Rare**: 10% chance
-- **Epic**: 4% chance
-- **Legendary**: 1% chance
+- **Common**: 55.6% chance (Base Value: $100)
+- **Uncommon**: 27.8% chance (Base Value: $500)
+- **Rare**: 11.1% chance (Base Value: $2,000)
+- **Epic**: 4.4% chance (Base Value: $10,000)
+- **Legendary**: 1.7% chance (Base Value: $50,000)
+- **Mythic**: 0.6% chance (Base Value: $250,000)
+
+### Collections
+- **CryptoAnimals**: Digital pets and creatures
+- **DigitalArt**: Artistic masterpieces and designs
+- **GameItems**: Virtual gaming equipment and items
+- **VirtualReal**: Virtual real estate and properties
 
 ### Marketplace Features
 - **Direct Sales**: Fixed price listings
@@ -275,14 +343,20 @@ Users can set personal risk management rules:
 **Previous Version**: 0.69.420-pre alpha
 
 ### Recent Updates
+- ✅ Server Banking System - Community funds with admin controls
+- ✅ Achievement System - Unlockable badges and progress tracking
+- ✅ Gems & Lootboxes - Daily gems and reward boxes
+- ✅ Copy Trading - Copy successful traders' strategies
+- ✅ Enhanced Help Command - Comprehensive paginated help menu
 - ✅ Advanced technical indicators (RSI, MACD, Bollinger Bands)
 - ✅ Enhanced risk management system
 - ✅ Improved automated trading logic
 - ✅ Position sizing algorithms
 - ✅ Performance analytics dashboard
-- ✅ NFT marketplace enhancements
-- ✅ Casino game improvements
+- ✅ NFT marketplace enhancements with 6 rarity tiers
+- ✅ Casino game improvements with detailed statistics
 - ✅ Security monitoring system
+- ✅ Interactive UI with Discord buttons and modals
 
 ### Upcoming Features
 - 🔄 Strategy backtesting capabilities

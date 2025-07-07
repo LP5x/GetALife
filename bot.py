@@ -439,7 +439,9 @@ class HelpView(ui.View):
                     "`!salary` / `!sal` - Claim your salary (12h cooldown, streak bonus)\n"
                     "`!balance` / `!bal` - Show your elite financial dashboard\n"
                     "`!analytics` / `!stats` / `!performance` - Advanced performance analytics\n"
-                    "`!help` - Show this comprehensive help menu"
+                    "`!help` - Show this comprehensive help menu\n"
+                    "`!leaderboard` / `!ldb` - Global net worth rankings\n"
+                    "`!serverleaderboard` / `!sldb` - Server-specific rankings"
                 ),
                 inline=False
             ).add_field(
@@ -604,29 +606,30 @@ class HelpView(ui.View):
             ).add_field(
                 name="🏆 Social & Competition Commands",
                 value=(
-                    "`!leaderboard` / `!ldb` - Global net worth rankings\n"
-                    "`!serverleaderboard` / `!sldb` - Server-specific rankings\n"
-                    "`!analytics` / `!stats` / `!performance` - Personal performance metrics\n"
                     "`!achievements` / `!achieve` / `!badges` - View your achievements\n"
-                    "`!my_achievements` / `!myach` / `!mybadges` - Detailed achievement progress"
+                    "`!my_achievements` / `!myach` / `!mybadges` - Detailed achievement progress\n"
+                    "`!achievement_info <name>` / `!achinfo` - Get info about specific achievement\n"
+                    "`!serverbank` / `!sb` / `!sbank` - View server bank balance & contributors\n"
+                    "`!serverbank_deposit <amount>` / `!sbd` / `!sbdeposit` - Contribute to server bank"
                 ),
                 inline=False
             ).add_field(
-                name="💎 Gems & Special Features",
+                name="💎 Gems & Lootboxes",
                 value=(
-                    "`!gems` - Check your gem balance\n"
+                    "`!gems` - Check your gem balance & history\n"
                     "`!daily_gems` / `!dgems` / `!claim_gems` - Claim daily gem bonus\n"
                     "`!open_box <type>` - Open lootboxes (bronze/silver/gold)\n"
-                    "`!guild_deposit <amount>` - Contribute to server fund"
+                    "`!copy_trade <user>` - Copy another user's trading strategies"
                 ),
                 inline=False
             ).add_field(
-                name="⚡ Modern Features",
+                name="⚡ Advanced Features",
                 value=(
                     "🔒 **Security System** - Anti-cheat & fraud detection\n"
                     "📱 **Slash Commands** - All commands as `/command`\n"
                     "🔄 **Interactive UI** - Buttons, modals, and live updates\n"
-                    "🏆 **Achievement System** - Unlock achievements and earn rewards"
+                    "🏆 **Achievement System** - Unlock achievements and earn rewards\n"
+                    "🏦 **Server Banking** - Community funds with admin controls"
                 ),
                 inline=False
             )
@@ -688,7 +691,7 @@ class HelpView(ui.View):
                     description="Administrative commands for bot management",
                     color=discord.Color.red()
                 ).add_field(
-                    name="🔧 Admin Commands",
+                    name="🔧 User Management",
                     value=(
                         "`!give_money <user> <amount>` - Give money to user (wallet)\n"
                         "`!give_stock <user> <symbol> <amount>` - Give stock investment to user\n"
@@ -698,11 +701,21 @@ class HelpView(ui.View):
                     ),
                     inline=False
                 ).add_field(
+                    name="🏦 Server Bank Management",
+                    value=(
+                        "`!serverbank_withdraw <amount>` / `!sbw` / `!sbwithdraw` - Withdraw from server bank\n"
+                        "`!serverbank_pay <user> <amount>` / `!sbp` / `!sbpay` - Pay user from server bank\n"
+                        "`/serverbank_withdraw` - Slash version of server bank withdrawal\n"
+                        "`/serverbank_pay` - Slash version of server bank payment"
+                    ),
+                    inline=False
+                ).add_field(
                     name="⚠️ Admin Notes",
                     value=(
                         "• Admin commands are restricted to authorized users only\n"
                         "• Use with caution as they directly modify user data\n"
                         "• Both prefix and slash versions available\n"
+                        "• Server bank withdrawals are ephemeral for privacy\n"
                         "• Stock splits affect all users holding that stock"
                     ),
                     inline=False
@@ -7146,7 +7159,7 @@ async def serverbank_slash(interaction: discord.Interaction):
         await interaction.response.send_message("❌ Error loading server bank!", ephemeral=True)
         print(f"Serverbank error: {e}")
 
-@bot.command(aliases=['sb', 'sbank'])
+@bot.command(aliases=['sb', 'sbank', 'serverbank'])
 async def serverbank_prefix(ctx):
     """Prefix version of serverbank command"""
     try:
