@@ -2097,6 +2097,9 @@ def create_balance_embed_and_view(user_id):
     # Calculate NFT value
     total_nft_value = sum(nft.get('value', 0) for nft in nfts.values())
     nft_count = len(nfts)
+    
+    # Calculate gems
+    gems = data.get('gems', 0)
 
     # Calculate net worth
     net_worth = wallet + bank + total_fd_value + total_stock_investment + total_nft_value
@@ -2148,8 +2151,8 @@ def create_balance_embed_and_view(user_id):
     )
     
     embed.add_field(
-        name="🎨 Collectibles & Gaming",
-        value=f"```css\n🖼️ NFTs:     {nft_count} (${total_nft_value:,.2f})\n🎰 Won:      ${gambling.get('total_won', 0):,.2f}\n🎯 Played:   {gambling.get('games_played', 0)} games```",
+        name="🎨 Collectibles \u0026 Gaming",
+        value=f"```css\n🖼️ NFTs:     {nft_count} (${total_nft_value:,.2f})\n💎 Gems:     {gems:,}\n🎰 Won:      ${gambling.get('total_won', 0):,.2f}\n🎯 Played:   {gambling.get('games_played', 0)} games```",
         inline=True
     )
     
