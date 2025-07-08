@@ -533,17 +533,17 @@ class HelpView(ui.View):
                     "`!invest` / `!inv <symbol> <amount>` - Invest in stocks\n"
                     "`!sell <symbol> <shares/$amount/all>` - Enhanced selling (shares, $amount, or all)\n"
                     "`!portfolio` / `!pf` - View detailed portfolio (zero stocks auto-removed)\n"
-                    "`!sales_history` / `!sold_stocks` - View complete stock sales history\n"
+                    "`!sales_history` / `!sold` / `!sales` - View complete stock sales history\n"
                     "`!track_stock <symbol>` - Track stock in channel"
                 ),
                 inline=False
             ).add_field(
                 name="🤖 Automated Trading",
                 value=(
-                    "`!auto_trading` / `!autotrading` / `!autotrade` - Access automation system\n"
+                    "`!auto_trading` / `!autotrade` - Access automation system\n"
                     "`!add_strategy` / `!addstrat <symbol> <budget> <type>` - Add AI strategy\n"
                     "`!toggle_trading` / `!toggletrade` - Enable/disable automation\n"
-                    "`!set_risk` / `!setrisk` / `!risk_management <stop%> <profit%>` - Configure risk\n"
+                    "`!set_risk` / `!setrisk <stop%> <profit%>` - Configure risk\n"
                     "**Types:** momentum, mean_reversion, breakout"
                 ),
                 inline=False
@@ -606,7 +606,7 @@ class HelpView(ui.View):
                     "`!slots` / `!slot <bet>` - Slot machine (min $10)\n"
                     "`!dice` / `!diceroll <bet> <high/low>` - Dice prediction (min $5)\n"
                     "`!roulette` / `!roul <bet> <type>` - Roulette wheel (min $10)\n"
-                    "`!gambling_stats` / `!gamblingstats` / `!casinostats` - View casino statistics"
+                    "`!gambling_stats` / `!gamblestats` / `!casinostats` - View casino statistics"
                 ),
                 inline=False
             ).add_field(
@@ -651,7 +651,7 @@ class HelpView(ui.View):
                     "`!shop` / `!store` / `!lootshop` - Browse interactive lootbox shop\n"
                     "`!open_box` / `!openbox` / `!box <type> [currency]` - Open lootboxes\n"
                     "`!claim_free_box` / `!freebox` / `!claimbox` - Claim free milestone boxes\n"
-                    "`!check_lootboxes` / `!mylootboxes` / `!lootboxes` - View your lootbox stats\n"
+                    "`!check_lootboxes` / `!lootboxes` - View your lootbox stats\n"
                     "`!lootbox_info` / `!boxinfo` - View lootbox guide & rewards"
                 ),
                 inline=False
@@ -670,7 +670,7 @@ class HelpView(ui.View):
                 name="🔄 Advanced Trading",
                 value=(
                     "`!copy_trade <user>` - Copy another user's trading strategies\n"
-                    "`!auto_trading` / `!autotrading` - Access automation system\n"
+                    "`!auto_trading` / `!autotrade` - Access automation system\n"
                     "`!set_risk <stop%> <profit%>` - Configure risk management"
                 ),
                 inline=False
@@ -725,7 +725,7 @@ class HelpView(ui.View):
                     "`!salary` / `!sal` - Claim salary\n"
                     "`!invest` / `!inv AAPL 1000` - Invest in stocks\n"
                     "`!sell AAPL 50` / `!sell AAPL $500` / `!sell AAPL all` - Enhanced selling\n"
-                    "`!sales_history` - View stock sales history\n"
+                    "`!sales_history` / `!sold` / `!sales` - View stock sales history\n"
                     "`!shop` / `!store` - Interactive lootbox shop\n"
                     "`!open_box bronze` - Open lootboxes\n"
                     "`!claim_free_box` - Claim free milestone boxes\n"
@@ -4318,7 +4318,7 @@ async def roulette_command(ctx, bet: str = None, bet_type: str = None):
     except Exception as e:
         await ctx.send("❌ An error occurred while playing roulette!")
 
-@bot.command(name="auto_trading", aliases=["autotrading", "autotrade"])
+@bot.command(name="auto_trading", aliases=["autotrade"])
 async def auto_trading_command(ctx):
     """Access the automated trading system"""
     data = get_user_data(ctx.author.id)
@@ -4443,7 +4443,7 @@ async def toggle_trading_command(ctx):
     emoji = "🟢" if auto_trading["enabled"] else "🔴"
     await ctx.send(f"{emoji} Automated trading {status}!")
 
-@bot.command(name="set_risk", aliases=["setrisk", "risk_management"])
+@bot.command(name="set_risk", aliases=["setrisk"])
 async def set_risk_command(ctx, stop_loss: str = None, take_profit: str = None):
     """Set risk management parameters for automated trading"""
     if not stop_loss or not take_profit:
@@ -4494,7 +4494,7 @@ async def set_risk_command(ctx, stop_loss: str = None, take_profit: str = None):
     except Exception as e:
         await ctx.send(f"❌ Error updating risk management: {str(e)}")
 
-@bot.command(name="gambling_stats", aliases=["gamblingstats", "casinostats"])
+@bot.command(name="gambling_stats", aliases=["gamblestats", "casinostats"])
 async def gambling_stats_command(ctx):
     """View your gambling statistics"""
     data = get_user_data(ctx.author.id)
@@ -5235,7 +5235,7 @@ async def achievement_info(interaction: discord.Interaction, achievement: str):
     except Exception as e:
         await interaction.response.send_message("❌ Error loading achievement information!", ephemeral=True)
 
-@bot.command(name="achievement_info", aliases=["achinfo", "ach_info"])
+@bot.command(name="achievement_info", aliases=["achinfo"])
 async def achievement_info_prefix(ctx, *, achievement_name=None):
     """Prefix version - Get info about a specific achievement"""
     if not achievement_name:
@@ -6547,7 +6547,7 @@ async def portfolio(ctx):
     else:
         await ctx.send(embed=embed)
 
-@bot.command(aliases=['sold_stocks', 'stock_history'])
+@bot.command(aliases=['sold', 'sales'])
 async def sales_history(ctx):
     """View your stock sales history"""
     data = get_user_data(ctx.author.id)
@@ -9094,7 +9094,7 @@ async def claim_free_box_prefix(ctx):
         await ctx.send("❌ Error claiming free boxes!")
         print(f"Claim free box prefix error: {e}")
 
-@bot.command(name="check_lootboxes", aliases=["mylootboxes", "lootboxes"])
+@bot.command(name="check_lootboxes", aliases=["lootboxes"])
 async def check_lootboxes(ctx):
     """Check user's lootbox stats via a prefix command"""
     data = get_user_data(ctx.author.id)
@@ -9186,7 +9186,7 @@ async def check_lootboxes_slash(interaction: discord.Interaction):
 
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
-@bot.command(aliases=['boxinfo', 'lootbox_info'])
+@bot.command(aliases=['boxinfo'])
 async def lootbox_info_prefix(ctx):
     """Prefix version of lootbox_info command"""
     try:

@@ -156,14 +156,14 @@ A comprehensive Discord bot for financial simulation, stock trading, NFTs, casin
 - `!invest` / `!inv <symbol> <amount>` - Invest in stocks
 - `!sell <symbol> <shares/$amount/all>` - Enhanced selling (shares, $amount, or all shares)
 - `!portfolio` / `!pf` - View detailed portfolio (zero-share stocks auto-removed)
-- `!sales_history` / `!sold_stocks` / `!stock_history` - View complete stock sales history
+- `!sales_history` / `!sold` / `!sales` - View complete stock sales history
 - `!track_stock <symbol>` - Track stock prices in channel
 
 ### 🤖 Automated Trading
-- `!auto_trading` / `!autotrading` / `!autotrade` - Access automation system
+- `!auto_trading` / `!autotrade` - Access automation system
 - `!add_strategy` / `!addstrat <symbol> <budget> <type>` - Add AI strategy
 - `!toggle_trading` / `!toggletrade` - Enable/disable automation
-- `!set_risk` / `!setrisk` / `!risk_management <stop%> <profit%>` - Configure risk
+- `!set_risk` / `!setrisk <stop%> <profit%>` - Configure risk
 - `!copy_trade <user>` - Copy another user's trading strategies
 
 ### 🇺🗸 NFT Commands
@@ -177,7 +177,7 @@ A comprehensive Discord bot for financial simulation, stock trading, NFTs, casin
 - `!slots` / `!slot <bet>` - Slot machine (min $10)
 - `!dice` / `!diceroll <bet> <high/low>` - Dice prediction (min $5)
 - `!roulette` / `!roul <bet> <type>` - Roulette wheel (min $10)
-- `!gambling_stats` / `!gamblingstats` / `!casinostats` - View casino statistics
+- `!gambling_stats` / `!gamblestats` / `!casinostats` - View casino statistics
 
 ### 🏆 Achievement & Social Commands
 - `!achievements` / `!achieve` / `!badges` - View your achievements
@@ -194,7 +194,7 @@ A comprehensive Discord bot for financial simulation, stock trading, NFTs, casin
 - `!daily_gems` / `!dgems` / `!claim_gems` - Claim daily gem bonus with streak multipliers
 - `!open_box <type> [currency]` / `!openbox` / `!box` - Open lootboxes (starter/bronze/silver/gold/platinum/diamond/mythic)
 - `!claim_free_box` / `!freebox` / `!claimbox` - Claim free weekly boxes and milestone rewards
-- `!check_lootboxes` / `!mylootboxes` / `!lootboxes` - View your personal lootbox statistics
+- `!check_lootboxes` / `!lootboxes` - View your personal lootbox statistics
 - `!lootbox_info` / `!boxinfo` - Comprehensive guide to all lootbox tiers and rewards
 
 ### 🏦 Server Bank Commands
@@ -324,8 +324,8 @@ The `!sell` command now supports multiple selling methods:
 #### Sales History Commands
 ```bash
 !sales_history         # View recent sales with summary statistics
-!sold_stocks          # Same as sales_history (alias)
-!stock_history        # Another alias for sales history
+!sold                 # Short alias for sales_history
+!sales                # Another short alias for sales history
 ```
 
 #### What's Tracked
