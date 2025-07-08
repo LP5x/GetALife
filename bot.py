@@ -7151,45 +7151,6 @@ async def invest_slash(interaction: discord.Interaction, symbol: str, amount: fl
             else:
                 await interaction.response.send_message("Error fetching stock data.", ephemeral=True)
 
-@bot.tree.command(name="sell", description="Sell shares of a stock you own")
-@app_commands.describe(symbol="Stock symbol", shares="Number of shares to sell")
-async def sell_slash(interaction: discord.Interaction, symbol: str, shares: float):
-    symbol = symbol.upper()
-    data = get_user_data(interaction.user.id)
-    if symbol not in data['stocks'] or data['stocks'][symbol]['shares'] < shares:
-        await interaction.response.send_message(f"You don't own enough shares of {symbol} to sell {shares}.", ephemeral=True)
-        return
-    url = f'https://finnhub.io/api/v1/quote?symbol={symbol}&token={FINNHUB_API_KEY}'
-    async with aiohttp.ClientSession() as session:
-        async with session.get(url) as resp:
-            if resp.status != 200:
-                await interaction.response.send_message("Error fetching stock data.", ephemeral=True)
-                return
-            result = await resp.json()
-            price = result.get('c')
-            if not price:
-                await interaction.response.send_message("Invalid stock symbol.", ephemeral=True)
-                return
-            stock = data['stocks'][symbol]
-            total_shares = stock['shares']
-            invested_total = stock['invested']
-            proportion = shares / total_shares
-            value_now = shares * price
-            invested_part = invested_total * proportion
-            gain = value_now - invested_part
-            gain_percent = (gain / invested_part * 100) if invested_part else 0
-            data['wallet'] += value_now
-            stock['shares'] -= shares
-            stock['invested'] -= invested_part
-            if stock['shares'] <= 0:
-                del data['stocks'][symbol]
-            update_user_data(interaction.user.id, data)
-            await interaction.response.send_message(
-                f"Sold {shares:.2f} shares of {symbol} at ${price:.2f} each.\n"
-                f"> Value: `${value_now:.2f}`\n"
-                f"> Gain/Loss: `${gain:+.2f}` ({gain_percent:+.2f}%)",
-                ephemeral=True
-            )
 
 
 
