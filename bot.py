@@ -748,9 +748,9 @@ class HelpView(ui.View):
             ).add_field(
                 name="⚡ Slash Commands",
                 value=(
-                    "All commands available as `/command`\n"
-                    "Examples: `/balance`, `/slots`, `/nft_mint`\n"
-                    "Benefits: Auto-completion, better UI, privacy"
+                    "✅ **All commands available as `/command`**\n"
+                    "Examples: `/sell AAPL $500`, `/portfolio`, `/sales_history`\n"
+                    "💡 Benefits: Auto-completion, better UI, ephemeral responses"
                 ),
                 inline=False
             ).add_field(
@@ -6252,9 +6252,12 @@ async def sell(ctx, symbol: str, amount_or_shares: str):
                 # Selling by shares
                 try:
                     shares_to_sell = float(amount_or_shares)
-                    if shares_to_sell > total_shares:
+                    if shares_to_sell > total_shares + 0.0001:  # Allow small rounding differences
                         await ctx.send(f"You don't own enough shares of {symbol} to sell {shares_to_sell}. You have {total_shares:.4f} shares.")
                         return
+                    # If trying to sell slightly more than owned due to precision, sell all
+                    if shares_to_sell > total_shares:
+                        shares_to_sell = total_shares
                 except ValueError:
                     await ctx.send("Invalid format! Use number of shares, $amount, or 'all'")
                     return
@@ -6305,6 +6308,134 @@ async def sell(ctx, symbol: str, amount_or_shares: str):
                 f"📈 Gain/Loss: ${gain:+,.2f} ({gain_percent:+.2f}%)\n"
                 f"💰 New Wallet: ${data['wallet']:,.2f}"
             )
+
+@bot.tree.command(name="sell", description="Sell stocks by shares, dollar amount, or all shares")
+@app_commands.describe(
+    symbol="Stock symbol (e.g., AAPL, TSLA)",
+    amount="Amount to sell: number of shares, $amount, or 'all'"
+)
+async def sell_slash(interaction: discord.Interaction, symbol: str, amount: str):
+    """Slash version of sell command with enhanced selling options"""
+    symbol = symbol.upper()
+    data = get_user_data(interaction.user.id)
+
+    if symbol not in data['stocks']:
+        await interaction.response.send_message(f"❌ You don't own any {symbol} stocks!", ephemeral=True)
+        return
+
+    try:
+        url = f'https://finnhub.io/api/v1/quote?symbol={symbol}&token={FINNHUB_API_KEY}'
+        async with aiohttp.ClientSession() as session:
+            async with session.get(url) as resp:
+                if resp.status != 200:
+                    await interaction.response.send_message("❌ Error fetching stock data.", ephemeral=True)
+                    return
+                result = await resp.json()
+                price = result.get('c')
+                if not price:
+                    await interaction.response.send_message("❌ Invalid stock symbol.", ephemeral=True)
+                    return
+
+                stock = data['stocks'][symbol]
+                total_shares = stock['shares']
+                invested_total = stock['invested']
+                
+                # Determine if selling by shares or dollar amount
+                if amount.lower() == 'all':
+                    shares_to_sell = total_shares
+                elif amount.startswith('$'):
+                    # Selling by dollar amount
+                    try:
+                        dollar_amount = float(amount[1:])
+                        shares_to_sell = dollar_amount / price
+                        if shares_to_sell > total_shares:
+                            max_value = total_shares * price
+                            await interaction.response.send_message(f"❌ You only have ${max_value:.2f} worth of {symbol} stocks (${dollar_amount:.2f} requested)!", ephemeral=True)
+                            return
+                    except ValueError:
+                        await interaction.response.send_message("❌ Invalid dollar amount format! Use $100 or similar.", ephemeral=True)
+                        return
+                else:
+                    # Selling by shares
+                    try:
+                        shares_to_sell = float(amount)
+                        if shares_to_sell > total_shares + 0.0001:  # Allow small rounding differences
+                            await interaction.response.send_message(f"❌ You don't own enough shares of {symbol} to sell {shares_to_sell}. You have {total_shares:.4f} shares.", ephemeral=True)
+                            return
+                        # If trying to sell slightly more than owned due to precision, sell all
+                        if shares_to_sell > total_shares:
+                            shares_to_sell = total_shares
+                    except ValueError:
+                        await interaction.response.send_message("❌ Invalid format! Use number of shares, $amount, or 'all'", ephemeral=True)
+                        return
+
+                if shares_to_sell <= 0:
+                    await interaction.response.send_message("❌ Must sell a positive amount!", ephemeral=True)
+                    return
+
+                proportion = shares_to_sell / total_shares
+                value_now = shares_to_sell * price
+                invested_part = invested_total * proportion
+                gain = value_now - invested_part
+                gain_percent = (gain / invested_part * 100) if invested_part else 0
+
+                # Track sale in history
+                data.setdefault('stock_sales_history', []).append({
+                    'symbol': symbol,
+                    'shares_sold': shares_to_sell,
+                    'sale_price': price,
+                    'sale_value': value_now,
+                    'invested_part': invested_part,
+                    'gain_loss': gain,
+                    'gain_percent': gain_percent,
+                    'timestamp': datetime.utcnow().isoformat()
+                })
+
+                # Update user data
+                data['wallet'] += value_now
+                stock['shares'] -= shares_to_sell
+                stock['invested'] -= invested_part
+
+                # Always remove stocks with zero or near-zero shares
+                if stock['shares'] <= 0.0001:
+                    del data['stocks'][symbol]
+
+                update_user_data(interaction.user.id, data)
+
+                sale_type = "all shares" if amount.lower() == 'all' else f"{shares_to_sell:.4f} shares"
+                if amount.startswith('$'):
+                    sale_type = f"${float(amount[1:]):.2f} worth ({shares_to_sell:.4f} shares)"
+
+                embed = discord.Embed(
+                    title="✅ Sale Completed!",
+                    description=f"Successfully sold {symbol} stocks",
+                    color=discord.Color.green()
+                )
+                embed.add_field(
+                    name="📊 Transaction Details",
+                    value=(
+                        f"**Stock:** {symbol}\n"
+                        f"**Sold:** {sale_type}\n"
+                        f"**Price:** ${price:.2f} per share\n"
+                        f"**Total Value:** ${value_now:,.2f}"
+                    ),
+                    inline=True
+                )
+                embed.add_field(
+                    name="💰 Profit/Loss",
+                    value=(
+                        f"**Gain/Loss:** ${gain:+,.2f}\n"
+                        f"**Percentage:** {gain_percent:+.2f}%\n"
+                        f"**New Wallet:** ${data['wallet']:,.2f}"
+                    ),
+                    inline=True
+                )
+                
+                await interaction.response.send_message(embed=embed)
+                
+    except Exception as e:
+        await interaction.response.send_message("❌ An error occurred while processing the sale!", ephemeral=True)
+        print(f"Sell slash command error: {e}")
 
 
     
@@ -6547,6 +6678,15 @@ async def portfolio(ctx):
     else:
         await ctx.send(embed=embed)
 
+@bot.tree.command(name="portfolio", description="View your detailed stock portfolio with real-time data")
+async def portfolio_slash(interaction: discord.Interaction):
+    """Slash version of portfolio command"""
+    embed, view = await create_portfolio_embed_and_view(interaction.user.id)
+    if view:
+        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+    else:
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
 @bot.command(aliases=['sold', 'sales'])
 async def sales_history(ctx):
     """View your stock sales history"""
@@ -6617,6 +6757,77 @@ async def sales_history(ctx):
         embed.set_footer(text=f"Showing 5 of {len(sales)} sales. Use slash commands for more detailed views.")
     
     await ctx.send(embed=embed)
+
+@bot.tree.command(name="sales_history", description="View your stock sales history with detailed analytics")
+async def sales_history_slash(interaction: discord.Interaction):
+    """Slash version of sales_history command"""
+    data = get_user_data(interaction.user.id)
+    sales = data.get('stock_sales_history', [])
+    
+    if not sales:
+        embed = discord.Embed(
+            title="📊 Stock Sales History",
+            description="You haven't sold any stocks yet!",
+            color=discord.Color.orange()
+        )
+        embed.add_field(
+            name="🚀 Get Started",
+            value="Start investing and selling stocks to see your transaction history here!",
+            inline=False
+        )
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+        return
+    
+    # Sort by timestamp (most recent first)
+    sales.sort(key=lambda x: x.get('timestamp', ''), reverse=True)
+    
+    embed = discord.Embed(
+        title="📊 Your Stock Sales History",
+        description=f"**{len(sales)}** total stock sales",
+        color=discord.Color.blue()
+    )
+    
+    # Show recent sales (last 10)
+    recent_sales = sales[:10]
+    total_profit = sum(sale.get('gain_loss', 0) for sale in sales)
+    total_sales_value = sum(sale.get('sale_value', 0) for sale in sales)
+    
+    # Add summary
+    embed.add_field(
+        name="📈 Summary",
+        value=(
+            f"**Total Sales:** {len(sales)}\n"
+            f"**Total Value:** ${total_sales_value:,.2f}\n"
+            f"**Total P&L:** ${total_profit:+,.2f}"
+        ),
+        inline=True
+    )
+    
+    # Add recent transactions
+    for i, sale in enumerate(recent_sales[:5]):
+        try:
+            timestamp = datetime.fromisoformat(sale['timestamp'])
+            date_str = timestamp.strftime('%m/%d/%Y')
+        except:
+            date_str = 'Unknown'
+        
+        gain_emoji = "📈" if sale.get('gain_loss', 0) >= 0 else "📉"
+        
+        embed.add_field(
+            name=f"{gain_emoji} {sale['symbol']} - {date_str}",
+            value=(
+                f"**Shares:** {sale['shares_sold']:.2f}\n"
+                f"**Price:** ${sale['sale_price']:.2f}\n"
+                f"**Value:** ${sale['sale_value']:,.2f}\n"
+                f"**P&L:** ${sale['gain_loss']:+,.2f} ({sale['gain_percent']:+.1f}%)"
+            ),
+            inline=True
+        )
+    
+    if len(sales) > 5:
+        embed.set_footer(text=f"Showing 5 of {len(sales)} sales. Use this command regularly to track performance.")
+    
+    await interaction.response.send_message(embed=embed, ephemeral=True)
 
     
 @tasks.loop(hours=24)

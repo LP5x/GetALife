@@ -154,7 +154,10 @@ A comprehensive Discord bot for financial simulation, stock trading, NFTs, casin
 ### 📊 Stock Trading Commands
 - `!stock <symbol>` - Get current stock price
 - `!invest` / `!inv <symbol> <amount>` - Invest in stocks
-- `!sell <symbol> <shares/$amount/all>` - Enhanced selling (shares, $amount, or all shares)
+- `!sell <symbol> <shares/$amount/all>` - **Enhanced selling with precision fix**
+  - Sell by shares: `!sell AAPL 100`
+  - Sell by dollar amount: `!sell AAPL $500` 
+  - Sell all shares: `!sell AAPL all`
 - `!portfolio` / `!pf` - View detailed portfolio (zero-share stocks auto-removed)
 - `!sales_history` / `!sold` / `!sales` - View complete stock sales history
 - `!track_stock <symbol>` - Track stock prices in channel
@@ -209,7 +212,9 @@ A comprehensive Discord bot for financial simulation, stock trading, NFTs, casin
 - `/stock_split <symbol> <ratio>` - Trigger a stock split
 
 ### 💱 Slash Commands
-All prefix commands are also available as slash commands (e.g., `/balance`, `/slots`, `/nft_mint`)
+✅ **All commands now available as both prefix and slash commands**
+- Examples: `/sell AAPL $500`, `/portfolio`, `/sales_history`, `/balance`
+- Benefits: Auto-completion, better UI, ephemeral responses for privacy
 
 ### 💰 Money Formats
 - `1000` = $1,000
