@@ -6547,7 +6547,7 @@ async def portfolio(ctx):
     else:
         await ctx.send(embed=embed)
 
-@bot.command(aliases=['sales_history', 'sold_stocks', 'stock_history'])
+@bot.command(aliases=['sold_stocks', 'stock_history'])
 async def sales_history(ctx):
     """View your stock sales history"""
     data = get_user_data(ctx.author.id)
