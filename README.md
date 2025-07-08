@@ -1,13 +1,13 @@
 # GetAlife Discord Bot 🚀
 
-[![Version](https://img.shields.io/badge/version-1.0.0--beta-blue.svg)](https://github.com/lp5x/GetAlife)
-![Python](https://img.shields.io/badge/python-3.12-blue)
-![License](https://img.shields.io/github/license/LP5x/GetAlife)
-![Issues](https://img.shields.io/github/issues/LP5x/GetAlife)
-![Last Commit](https://img.shields.io/github/last-commit/LP5x/GetAlife)
+[Version](https://img.shields.io/badge/version-1.0.0--beta-blue.svg)](https://github.com/lp5x/GetAlife)
+[Python](https://img.shields.io/badge/python-3.12-blue)
+[License](https://img.shields.io/github/license/LP5x/GetAlife)
+[Issues](https://img.shields.io/github/issues/LP5x/GetAlife)
+[Last Commit](https://img.shields.io/github/last-commit/LP5x/GetAlife)
 
-[![Discord](https://img.shields.io/badge/Discord-Bot-7289DA.svg)](https://discord.com)
-[![Python](https://img.shields.io/badge/Python-3.8+-green.svg)](https://python.org)
+[Discord](https://img.shields.io/badge/Discord-Bot-7289DA.svg)](https://discord.com)
+[Python](https://img.shields.io/badge/Python-3.8+-green.svg)](https://python.org)
 
 A comprehensive Discord bot for financial simulation, stock trading, NFTs, casino games, and automated trading strategies.
 
