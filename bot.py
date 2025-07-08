@@ -2439,12 +2439,12 @@ async def salary(ctx):
             if now - last_time <= timedelta(hours=24):
                 data['streak'] += 1
             else:
-                data['streak'] = 1  # Reset to 1 (current claim)
+                data['streak'] = 0  # Reset to 0 (broken streak)
         except (ValueError, TypeError):
             # If parsing fails, reset streak
-            data['streak'] = 1
+            data['streak'] = 0
     else:
-        data['streak'] = 1  # First time claiming
+        data['streak'] = 0  # First time claiming starts at 0
 
     base_salary = 1000
     bonus = data['streak'] * 50
@@ -6969,12 +6969,12 @@ async def salary_slash(interaction: discord.Interaction):
                 if now - last_time <= timedelta(hours=24):
                     data['streak'] += 1
                 else:
-                    data['streak'] = 0
+                    data['streak'] = 0  # Reset to 0 (broken streak)
             except (ValueError, TypeError):
                 # If parsing fails, reset streak
                 data['streak'] = 0
         else:
-            data['streak'] = 0
+            data['streak'] = 0  # First time claiming starts at 0
         base_salary = 1000
         bonus = data['streak'] * 50
         total = base_salary + bonus
