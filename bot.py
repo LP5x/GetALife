@@ -6035,10 +6035,23 @@ class QuickSellModal(ui.Modal, title='Quick Stock Sale'):
                             gain_loss = sale_value - invested_part
                             gain_percent = (gain_loss / invested_part * 100) if invested_part else 0
                             
+                            # Track sale in history
+                            data.setdefault('stock_sales_history', []).append({
+                                'symbol': sell_symbol,
+                                'shares_sold': sell_shares,
+                                'sale_price': price,
+                                'sale_value': sale_value,
+                                'invested_part': invested_part,
+                                'gain_loss': gain_loss,
+                                'gain_percent': gain_percent,
+                                'timestamp': datetime.utcnow().isoformat()
+                            })
+                            
                             data['wallet'] += sale_value
                             stock_info['shares'] -= sell_shares
                             stock_info['invested'] -= invested_part
                             
+                            # Always remove stocks with zero or near-zero shares
                             if stock_info['shares'] <= 0.0001:  # Essentially zero
                                 del data['stocks'][sell_symbol]
                             
@@ -6193,12 +6206,13 @@ async def invest(ctx, symbol: str = None, amount: float = None):
 
 
 @bot.command()
-async def sell(ctx, symbol: str, shares: float):
+async def sell(ctx, symbol: str, amount_or_shares: str):
+    """Sell stocks by shares or dollar amount. Use 'all' to sell all shares."""
     symbol = symbol.upper()
     data = get_user_data(ctx.author.id)
 
-    if symbol not in data['stocks'] or data['stocks'][symbol]['shares'] < shares:
-        await ctx.send(f"You don't own enough shares of {symbol} to sell {shares}.")
+    if symbol not in data['stocks']:
+        await ctx.send(f"You don't own any {symbol} stocks!")
         return
 
     url = f'https://finnhub.io/api/v1/quote?symbol={symbol}&token={FINNHUB_API_KEY}'
@@ -6216,27 +6230,77 @@ async def sell(ctx, symbol: str, shares: float):
             stock = data['stocks'][symbol]
             total_shares = stock['shares']
             invested_total = stock['invested']
+            
+            # Determine if selling by shares or dollar amount
+            if amount_or_shares.lower() == 'all':
+                shares_to_sell = total_shares
+            elif amount_or_shares.startswith('$'):
+                # Selling by dollar amount
+                try:
+                    dollar_amount = float(amount_or_shares[1:])
+                    shares_to_sell = dollar_amount / price
+                    if shares_to_sell > total_shares:
+                        await ctx.send(f"You only have ${total_shares * price:.2f} worth of {symbol} stocks (${dollar_amount:.2f} requested)!")
+                        return
+                except ValueError:
+                    await ctx.send("Invalid dollar amount format! Use $100 or similar.")
+                    return
+            else:
+                # Selling by shares
+                try:
+                    shares_to_sell = float(amount_or_shares)
+                    if shares_to_sell > total_shares:
+                        await ctx.send(f"You don't own enough shares of {symbol} to sell {shares_to_sell}. You have {total_shares:.4f} shares.")
+                        return
+                except ValueError:
+                    await ctx.send("Invalid format! Use number of shares, $amount, or 'all'")
+                    return
 
-            proportion = shares / total_shares
-            value_now = shares * price
+            if shares_to_sell <= 0:
+                await ctx.send("Must sell a positive amount!")
+                return
+
+            proportion = shares_to_sell / total_shares
+            value_now = shares_to_sell * price
             invested_part = invested_total * proportion
             gain = value_now - invested_part
             gain_percent = (gain / invested_part * 100) if invested_part else 0
 
+            # Track sale in history
+            data.setdefault('stock_sales_history', []).append({
+                'symbol': symbol,
+                'shares_sold': shares_to_sell,
+                'sale_price': price,
+                'sale_value': value_now,
+                'invested_part': invested_part,
+                'gain_loss': gain,
+                'gain_percent': gain_percent,
+                'timestamp': datetime.utcnow().isoformat()
+            })
+
             # Update user data
             data['wallet'] += value_now
-            stock['shares'] -= shares
+            stock['shares'] -= shares_to_sell
             stock['invested'] -= invested_part
 
-            if stock['shares'] <= 0:
+            # Always remove stocks with zero or near-zero shares
+            if stock['shares'] <= 0.0001:
                 del data['stocks'][symbol]
 
             update_user_data(ctx.author.id, data)
 
+            sale_type = "all shares" if amount_or_shares.lower() == 'all' else f"{shares_to_sell:.4f} shares"
+            if amount_or_shares.startswith('$'):
+                sale_type = f"${float(amount_or_shares[1:]):.2f} worth ({shares_to_sell:.4f} shares)"
+
             await ctx.send(
-                f"Sold {shares:.2f} shares of {symbol} at ${price:.2f} each.\n"
-                f"> Value: `${value_now:.2f}`\n"
-                f"> Gain/Loss: `${gain:+.2f}` ({gain_percent:+.2f}%)"
+                f"✅ **Sale Completed!**\n"
+                f"📊 Stock: {symbol}\n"
+                f"💼 Sold: {sale_type}\n"
+                f"💰 Price: ${price:.2f} per share\n"
+                f"💵 Total Value: ${value_now:,.2f}\n"
+                f"📈 Gain/Loss: ${gain:+,.2f} ({gain_percent:+.2f}%)\n"
+                f"💰 New Wallet: ${data['wallet']:,.2f}"
             )
 
 
@@ -6369,6 +6433,10 @@ async def create_portfolio_embed_and_view(user_id):
             shares = info.get('shares', 0)
             invested = info.get('invested', 0)
             
+            # Skip stocks with zero or near-zero shares
+            if shares <= 0.0001:
+                continue
+            
             try:
                 url = f'https://finnhub.io/api/v1/quote?symbol={symbol.upper()}&token={FINNHUB_API_KEY}'
                 async with session.get(url) as resp:
@@ -6475,6 +6543,77 @@ async def portfolio(ctx):
         await ctx.send(embed=embed, view=view)
     else:
         await ctx.send(embed=embed)
+
+@bot.command(aliases=['sales_history', 'sold_stocks', 'stock_history'])
+async def sales_history(ctx):
+    """View your stock sales history"""
+    data = get_user_data(ctx.author.id)
+    sales = data.get('stock_sales_history', [])
+    
+    if not sales:
+        embed = discord.Embed(
+            title="📊 Stock Sales History",
+            description="You haven't sold any stocks yet!",
+            color=discord.Color.orange()
+        )
+        embed.add_field(
+            name="🚀 Get Started",
+            value="Start investing and selling stocks to see your transaction history here!",
+            inline=False
+        )
+        await ctx.send(embed=embed)
+        return
+    
+    # Sort by timestamp (most recent first)
+    sales.sort(key=lambda x: x.get('timestamp', ''), reverse=True)
+    
+    embed = discord.Embed(
+        title="📊 Your Stock Sales History",
+        description=f"**{len(sales)}** total stock sales",
+        color=discord.Color.blue()
+    )
+    
+    # Show recent sales (last 10)
+    recent_sales = sales[:10]
+    total_profit = sum(sale.get('gain_loss', 0) for sale in sales)
+    total_sales_value = sum(sale.get('sale_value', 0) for sale in sales)
+    
+    # Add summary
+    embed.add_field(
+        name="📈 Summary",
+        value=(
+            f"**Total Sales:** {len(sales)}\n"
+            f"**Total Value:** ${total_sales_value:,.2f}\n"
+            f"**Total P&L:** ${total_profit:+,.2f}"
+        ),
+        inline=True
+    )
+    
+    # Add recent transactions
+    for i, sale in enumerate(recent_sales[:5]):
+        try:
+            timestamp = datetime.fromisoformat(sale['timestamp'])
+            date_str = timestamp.strftime('%m/%d/%Y')
+        except:
+            date_str = 'Unknown'
+        
+        gain_emoji = "📈" if sale.get('gain_loss', 0) >= 0 else "📉"
+        
+        embed.add_field(
+            name=f"{gain_emoji} {sale['symbol']} - {date_str}",
+            value=(
+                f"**Shares:** {sale['shares_sold']:.2f}\n"
+                f"**Price:** ${sale['sale_price']:.2f}\n"
+                f"**Value:** ${sale['sale_value']:,.2f}\n"
+                f"**P&L:** ${sale['gain_loss']:+,.2f} ({sale['gain_percent']:+.1f}%)"
+            ),
+            inline=True
+        )
+    
+    if len(sales) > 5:
+        embed.set_footer(text=f"Showing 5 of {len(sales)} sales. Use slash commands for more detailed views.")
+    
+    await ctx.send(embed=embed)
 
     
 @tasks.loop(hours=24)
@@ -7782,7 +7921,7 @@ async def serverbank_deposit_slash(interaction: discord.Interaction, amount: str
         await interaction.response.send_message("❌ Error processing deposit!", ephemeral=True)
         print(f"Serverbank deposit error: {e}")
 
-@bot.command(aliases=['sbd', 'sbdeposit'])
+@bot.command(aliases=['sbd', 'sbdeposit', 'serverbank_deposit'])
 async def serverbank_deposit_prefix(ctx, amount):
     """Prefix version of serverbank deposit"""
     try:
@@ -8926,7 +9065,7 @@ async def open_box_prefix(ctx, box_type: str = "starter", currency: str = "walle
         await ctx.send("❌ Error opening box!")
         print(f"Open box prefix error: {e}")
 
-@bot.command(name="claim_free_box", aliases=['freebox', 'claimbox', 'claim_free_box'])
+@bot.command(name="claim_free_box", aliases=['freebox', 'claimbox'])
 async def claim_free_box_prefix(ctx):
     """Prefix version of claim_free_box command"""
     try:
