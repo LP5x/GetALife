@@ -154,8 +154,9 @@ A comprehensive Discord bot for financial simulation, stock trading, NFTs, casin
 ### 📊 Stock Trading Commands
 - `!stock <symbol>` - Get current stock price
 - `!invest` / `!inv <symbol> <amount>` - Invest in stocks
-- `!sell <symbol> <shares>` - Sell stock shares
-- `!portfolio` / `!pf` - View detailed portfolio
+- `!sell <symbol> <shares/$amount/all>` - Enhanced selling (shares, $amount, or all shares)
+- `!portfolio` / `!pf` - View detailed portfolio (zero-share stocks auto-removed)
+- `!sales_history` / `!sold_stocks` / `!stock_history` - View complete stock sales history
 - `!track_stock <symbol>` - Track stock prices in channel
 
 ### 🤖 Automated Trading
@@ -285,6 +286,55 @@ Users can set personal risk management rules:
 - **Maximum Drawdown**: Limits on consecutive losses
 - **Volatility Adjustment**: Position sizes adjust to market volatility
 - **Diversification**: Limits on single stock exposure
+
+## 🚀 Enhanced Stock Trading System
+
+### Smart Portfolio Management
+- **Zero-Share Auto-Removal**: Stocks with 0 shares automatically disappear from portfolio
+- **Clean Portfolio View**: Only shows actual holdings, no clutter
+- **Real-time Updates**: Portfolio reflects current market values
+
+### Advanced Selling Options
+The `!sell` command now supports multiple selling methods:
+
+#### Sell by Shares
+```bash
+!sell AAPL 100        # Sell exactly 100 shares
+!sell TSLA 25.5       # Sell 25.5 shares (fractional supported)
+```
+
+#### Sell by Dollar Amount
+```bash
+!sell AAPL $500       # Sell $500 worth of AAPL
+!sell GOOGL $1000     # Sell $1000 worth of GOOGL
+```
+
+#### Sell All Shares
+```bash
+!sell AAPL all        # Sell all AAPL shares
+!sell MSFT all        # Completely exit MSFT position
+```
+
+### Comprehensive Sales History
+- **Complete Transaction Log**: Track every stock sale with detailed information
+- **Profit/Loss Tracking**: See gains and losses for each transaction
+- **Timestamp Records**: Know exactly when each sale occurred
+- **Performance Analytics**: Analyze your trading performance over time
+
+#### Sales History Commands
+```bash
+!sales_history         # View recent sales with summary statistics
+!sold_stocks          # Same as sales_history (alias)
+!stock_history        # Another alias for sales history
+```
+
+#### What's Tracked
+- Stock symbol and shares sold
+- Sale price per share and total value
+- Invested amount and profit/loss
+- Percentage gains/losses
+- Transaction timestamp
+- Automatic portfolio cleanup
 
 ## 🎨 NFT System
 

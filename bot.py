@@ -531,8 +531,9 @@ class HelpView(ui.View):
                 value=(
                     "`!stock <symbol>` - Get current stock price\n"
                     "`!invest` / `!inv <symbol> <amount>` - Invest in stocks\n"
-                    "`!sell <symbol> <shares>` - Sell stock shares\n"
-                    "`!portfolio` / `!pf` - View detailed portfolio\n"
+                    "`!sell <symbol> <shares/$amount/all>` - Enhanced selling (shares, $amount, or all)\n"
+                    "`!portfolio` / `!pf` - View detailed portfolio (zero stocks auto-removed)\n"
+                    "`!sales_history` / `!sold_stocks` - View complete stock sales history\n"
                     "`!track_stock <symbol>` - Track stock in channel"
                 ),
                 inline=False
@@ -723,6 +724,8 @@ class HelpView(ui.View):
                     "`!balance` / `!bal` - Financial dashboard\n"
                     "`!salary` / `!sal` - Claim salary\n"
                     "`!invest` / `!inv AAPL 1000` - Invest in stocks\n"
+                    "`!sell AAPL 50` / `!sell AAPL $500` / `!sell AAPL all` - Enhanced selling\n"
+                    "`!sales_history` - View stock sales history\n"
                     "`!shop` / `!store` - Interactive lootbox shop\n"
                     "`!open_box bronze` - Open lootboxes\n"
                     "`!claim_free_box` - Claim free milestone boxes\n"
