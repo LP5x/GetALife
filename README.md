@@ -169,7 +169,7 @@ A comprehensive Discord bot for financial simulation, stock trading, NFTs, casin
 - `!set_risk` / `!setrisk <stop%> <profit%>` - Configure risk
 - `!copy_trade <user>` - Copy another user's trading strategies
 
-### 🇺🗸 NFT Commands
+### 🎨 NFT Commands
 - `!nft_collection` / `!nfts` / `!collection` - View your collection
 - `!nft_mint` / `!mint` - Mint random NFT ($1,000)
 - `!nft_marketplace` / `!marketplace` / `!market` - Browse marketplace
@@ -617,10 +617,13 @@ The lootbox system now features a truly risky reward system - **no more guarante
 Common questions:
 
 - **How do I reset my data?**
+  Contact support for data reset requests
   
 - **What if I lose my NFTs?**
+  NFT transactions are permanent and cannot be reversed
   
 - **How to disable casino?**
+  Use server permissions to restrict casino commands
 
 ## 🤝 Contributing
 
@@ -673,7 +676,7 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 - Discord.py community for the excellent framework
 - Finnhub for real-time market data
 - Firebase for reliable database services
--Special mention to itz-affan for the exceptional work
+- Special mention to itz-affan for the exceptional work
 
 ---
 
