@@ -868,86 +868,178 @@ async def help_command(ctx):
     await ctx.send(embed=embed, view=view)
 
 TRACKED_STOCKS_FILE = os.path.join('data', 'tracked_stocks.json')
+
 def load_tracked_stocks():
     if not os.path.exists(TRACKED_STOCKS_FILE):
         with open(TRACKED_STOCKS_FILE, 'w') as f:
             json.dump({}, f)
     with open(TRACKED_STOCKS_FILE, 'r') as f:
         return json.load(f)
+
 def save_tracked_stocks(data):
     with open(TRACKED_STOCKS_FILE, 'w') as f:
         json.dump(data, f, indent=4)
-@bot.command()
-async def track_stock(ctx, symbol: str):
-    symbol = symbol.upper()
-    tracked = load_tracked_stocks()
-    channel_id = str(ctx.channel.id)
-    if channel_id not in tracked:
-        tracked[channel_id] = {}
-    if symbol in tracked[channel_id]:
-        await ctx.send(f"Already tracking {symbol} in this channel.")
-        return
-    url = f'https://finnhub.io/api/v1/quote?symbol={symbol}&token={FINNHUB_API_KEY}'
-    async with aiohttp.ClientSession() as session:
-        async with session.get(url) as resp:
-            if resp.status == 200:
-                result = await resp.json()
-                price = result.get('c')
-                if price:
-                    tracked[channel_id][symbol] = price
-                    save_tracked_stocks(tracked)
-                    await ctx.send(f"Started tracking {symbol} at ${price:.2f} in this channel.")
-                else:
-                    await ctx.send("Invalid stock symbol.")
-            else:
-                await ctx.send("Error fetching stock data.")
 
-@bot.tree.command(name="track_stock", description="Track a stock in this channel and get price updates.")
-async def track_stock_slash(interaction: discord.Interaction, symbol: str):
+@bot.tree.command(name="trackstock", description="Track or untrack stocks in this channel")
+@app_commands.describe(
+    action="Choose 'on' to track or 'off' to untrack",
+    symbol="Stock symbol (e.g., AAPL, TSLA)"
+)
+async def trackstock_slash(interaction: discord.Interaction, action: str, symbol: str):
+    """Enhanced stock tracking with on/off functionality"""
     symbol = symbol.upper()
+    action = action.lower()
+    
+    if action not in ['on', 'off']:
+        await interaction.response.send_message("❌ Action must be 'on' or 'off'", ephemeral=True)
+        return
+    
     tracked = load_tracked_stocks()
     channel_id = str(interaction.channel.id)
+    
     if channel_id not in tracked:
-        tracked[channel_id] = {}
-    if symbol in tracked[channel_id]:
-        await interaction.response.send_message(f"Already tracking {symbol} in this channel.", ephemeral=True)
-        return
-    url = f'https://finnhub.io/api/v1/quote?symbol={symbol}&token={FINNHUB_API_KEY}'
-    async with aiohttp.ClientSession() as session:
-        async with session.get(url) as resp:
-            if resp.status == 200:
-                result = await resp.json()
-                price = result.get('c')
-                if price:
-                    tracked[channel_id][symbol] = price
-                    save_tracked_stocks(tracked)
-                    await interaction.response.send_message(f"Started tracking {symbol} at ${price:.2f} in this channel.")
+        tracked[channel_id] = {
+            'stocks': {},
+            'message_id': None
+        }
+    
+    if action == 'on':
+        # Add stock to tracking
+        if symbol in tracked[channel_id]['stocks']:
+            await interaction.response.send_message(f"❌ Already tracking {symbol} in this channel.", ephemeral=True)
+            return
+        
+        # Validate stock symbol
+        url = f'https://finnhub.io/api/v1/quote?symbol={symbol}&token={FINNHUB_API_KEY}'
+        async with aiohttp.ClientSession() as session:
+            async with session.get(url) as resp:
+                if resp.status == 200:
+                    result = await resp.json()
+                    price = result.get('c')
+                    if price:
+                        tracked[channel_id]['stocks'][symbol] = {
+                            'last_price': price,
+                            'initial_price': price
+                        }
+                        save_tracked_stocks(tracked)
+                        await interaction.response.send_message(f"✅ Started tracking {symbol} at ${price:.2f}", ephemeral=True)
+                    else:
+                        await interaction.response.send_message("❌ Invalid stock symbol.", ephemeral=True)
                 else:
-                    await interaction.response.send_message("Invalid stock symbol.", ephemeral=True)
-            else:
-                await interaction.response.send_message("Error fetching stock data.", ephemeral=True)
-@tasks.loop(seconds=60)
+                    await interaction.response.send_message("❌ Error fetching stock data.", ephemeral=True)
+    
+    elif action == 'off':
+        # Remove stock from tracking
+        if symbol not in tracked[channel_id]['stocks']:
+            await interaction.response.send_message(f"❌ Not tracking {symbol} in this channel.", ephemeral=True)
+            return
+        
+        del tracked[channel_id]['stocks'][symbol]
+        save_tracked_stocks(tracked)
+        await interaction.response.send_message(f"✅ Stopped tracking {symbol}", ephemeral=True)
+
+@tasks.loop(minutes=5)
 async def stock_tracking_loop():
+    """Update stock tracking message every 5 minutes"""
     tracked = load_tracked_stocks()
-    for channel_id, stocks in tracked.items():
-        channel = bot.get_channel(int(channel_id))
-        if not channel:
-            continue
-        for symbol in list(stocks.keys()):
-            url = f'https://finnhub.io/api/v1/quote?symbol={symbol}&token={FINNHUB_API_KEY}'
-            try:
-                async with aiohttp.ClientSession() as session:
-                    async with session.get(url) as resp:
-                        if resp.status == 200:
-                            result = await resp.json()
-                            price = result.get('c')
-                            if price is not None:
-                                last_price = stocks[symbol]
-                                if price != last_price:
-                                    await channel.send(f"🔔 {symbol} price update: ${last_price:.2f} → ${price:.2f}")
-                                    stocks[symbol] = price
-            except Exception as e:
+    
+    for channel_id, channel_data in tracked.items():
+        try:
+            channel = bot.get_channel(int(channel_id))
+            if not channel or not channel_data['stocks']:
                 continue
+            
+            # Fetch current prices for all tracked stocks
+            stock_updates = []
+            async with aiohttp.ClientSession() as session:
+                for symbol, stock_info in channel_data['stocks'].items():
+                    url = f'https://finnhub.io/api/v1/quote?symbol={symbol}&token={FINNHUB_API_KEY}'
+                    try:
+                        async with session.get(url) as resp:
+                            if resp.status == 200:
+                                result = await resp.json()
+                                current_price = result.get('c')
+                                if current_price is not None:
+                                    last_price = stock_info['last_price']
+                                    initial_price = stock_info['initial_price']
+                                    
+                                    # Calculate changes
+                                    price_change = current_price - last_price
+                                    price_change_pct = (price_change / last_price) * 100 if last_price else 0
+                                    
+                                    # Overall change from initial tracking
+                                    overall_change = current_price - initial_price
+                                    overall_change_pct = (overall_change / initial_price) * 100 if initial_price else 0
+                                    
+                                    # Determine emoji based on change
+                                    if price_change > 0:
+                                        emoji = "📈"
+                                    elif price_change < 0:
+                                        emoji = "📉"
+                                    else:
+                                        emoji = "➡️"
+                                    
+                                    stock_updates.append({
+                                        'symbol': symbol,
+                                        'current_price': current_price,
+                                        'price_change': price_change,
+                                        'price_change_pct': price_change_pct,
+                                        'overall_change': overall_change,
+                                        'overall_change_pct': overall_change_pct,
+                                        'emoji': emoji
+                                    })
+                                    
+                                    # Update last price
+                                    channel_data['stocks'][symbol]['last_price'] = current_price
+                    except Exception as e:
+                        continue
+            
+            if stock_updates:
+                # Create or update the tracking message
+                embed = discord.Embed(
+                    title="📊 Real-Time Stock Tracking",
+                    description=f"Updated every 5 minutes • Tracking {len(stock_updates)} stocks",
+                    color=discord.Color.blue(),
+                    timestamp=datetime.now(timezone.utc)
+                )
+                
+                # Sort by symbol for consistent ordering
+                stock_updates.sort(key=lambda x: x['symbol'])
+                
+                for stock in stock_updates:
+                    embed.add_field(
+                        name=f"{stock['emoji']} {stock['symbol']}",
+                        value=(
+                            f"**${stock['current_price']:.2f}**\n"
+                            f"Last Update: {stock['price_change']:+.2f} ({stock['price_change_pct']:+.2f}%)\n"
+                            f"Overall: {stock['overall_change']:+.2f} ({stock['overall_change_pct']:+.2f}%)"
+                        ),
+                        inline=True
+                    )
+                
+                embed.set_footer(text="Use /trackstock on <symbol> to add stocks • /trackstock off <symbol> to remove")
+                
+                try:
+                    # Try to edit existing message
+                    message_id = channel_data.get('message_id')
+                    if message_id:
+                        try:
+                            message = await channel.fetch_message(message_id)
+                            await message.edit(embed=embed)
+                        except (discord.NotFound, discord.HTTPException):
+                            # Message not found, create new one
+                            message = await channel.send(embed=embed)
+                            channel_data['message_id'] = message.id
+                    else:
+                        # No message exists, create new one
+                        message = await channel.send(embed=embed)
+                        channel_data['message_id'] = message.id
+                except Exception as e:
+                    continue
+            
+        except Exception as e:
+            continue
+    
     save_tracked_stocks(tracked)
 
 # ============ AUTOMATED TRADING SYSTEM ============

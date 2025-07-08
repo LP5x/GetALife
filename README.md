@@ -160,7 +160,8 @@ A comprehensive Discord bot for financial simulation, stock trading, NFTs, casin
   - Sell all shares: `!sell AAPL all`
 - `!portfolio` / `!pf` - View detailed portfolio (zero-share stocks auto-removed)
 - `!sales_history` / `!sold` / `!sales` - View complete stock sales history
-- `!track_stock <symbol>` - Track stock prices in channel
+- `/trackstock on <symbol>` - Start tracking a stock in channel
+- `/trackstock off <symbol>` - Stop tracking a stock in channel
 
 ### 🤖 Automated Trading
 - `!auto_trading` / `!autotrade` - Access automation system
