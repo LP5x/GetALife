@@ -68,7 +68,7 @@ def main():
             print(f"  - {file}")
     
     print("\n🎉 Cleanup completed!")
-    print("🚀 Your main bot.py now contains all the merged functionality")
+    print("🚀 main bot.py now contains all the merged functionality")
     print("📋 Key features integrated:")
     print("  - NFT info command (/nft_info)")
     print("  - Stock split admin command (/stock_split)") 

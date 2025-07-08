@@ -82,6 +82,8 @@ A comprehensive Discord bot for financial simulation, stock trading, NFTs, casin
 - **Daily Gems**: Claim daily gem bonuses with streak multipliers
 - **Free Boxes**: Weekly free boxes and milestone rewards
 - **Statistics Dashboard**: Monitor spending patterns and rewards earned
+- **Risk-Based Rewards**: Random outcome system with luck factors (15% bad luck, 60% normal, 25% good luck)
+- **Personal Stats Tracking**: View detailed lootbox opening history and statistics
 
 ### 🛡️ Security & Analytics
 - **Fraud Detection**: Advanced monitoring for suspicious activities
@@ -189,8 +191,9 @@ A comprehensive Discord bot for financial simulation, stock trading, NFTs, casin
 - `!shop` / `!store` / `!lootshop` - Browse interactive lootbox shop with advanced UI
 - `!gems` - Check your gem balance & detailed earning history
 - `!daily_gems` / `!dgems` / `!claim_gems` - Claim daily gem bonus with streak multipliers
-- `!open_box <type> [currency]` - Open lootboxes (starter/bronze/silver/gold/platinum/diamond/mythic)
-- `!claim_free_box` / `!freebox` - Claim free weekly boxes and milestone rewards
+- `!open_box <type> [currency]` / `!openbox` / `!box` - Open lootboxes (starter/bronze/silver/gold/platinum/diamond/mythic)
+- `!claim_free_box` / `!freebox` / `!claimbox` - Claim free weekly boxes and milestone rewards
+- `!check_lootboxes` / `!mylootboxes` / `!lootboxes` - View your personal lootbox statistics
 - `!lootbox_info` / `!boxinfo` - Comprehensive guide to all lootbox tiers and rewards
 
 ### 🏦 Server Bank Commands
@@ -484,6 +487,9 @@ Users can set personal risk management rules:
 **Previous Version**: 0.69.420-pre alpha
 
 ### Recent Updates
+- ✅ **Enhanced Lootbox Commands** - Fixed prefix commands (!freebox, !openbox, !claimbox) and added personal stats tracking
+- ✅ **Risk-Based Lootbox Rewards** - Dynamic reward system with luck factors (no guaranteed returns)
+- ✅ **Personal Lootbox Statistics** - New command to view detailed opening history and spending patterns
 - ✅ **Jobs & Careers System** - 4 career paths with requirements, benefits, and progression tracking
 - ✅ **Career Requirements** - Dynamic checking based on user stats and activity
 - ✅ **Career Benefits Integration** - Automatic bonuses for trading, banking, NFTs, and gambling

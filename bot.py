@@ -650,7 +650,8 @@ class HelpView(ui.View):
                     "`!shop` / `!store` / `!lootshop` - Browse interactive lootbox shop\n"
                     "`!open_box` / `!openbox` / `!box <type> [currency]` - Open lootboxes\n"
                     "`!claim_free_box` / `!freebox` / `!claimbox` - Claim free milestone boxes\n"
-                    "`!lootbox_info` / `!boxinfo` / `!lootboxes` - View lootbox guide"
+                    "`!check_lootboxes` / `!mylootboxes` / `!lootboxes` - View your lootbox stats\n"
+                    "`!lootbox_info` / `!boxinfo` - View lootbox guide & rewards"
                 ),
                 inline=False
             ).add_field(
@@ -725,6 +726,7 @@ class HelpView(ui.View):
                     "`!shop` / `!store` - Interactive lootbox shop\n"
                     "`!open_box bronze` - Open lootboxes\n"
                     "`!claim_free_box` - Claim free milestone boxes\n"
+                    "`!check_lootboxes` - View your lootbox statistics\n"
                     "`!slots` / `!slot 100` - Play slot machine\n"
                     "`!nft_mint` / `!mint` - Mint random NFT\n"
                     "`!leaderboard` / `!ldb` - Global rankings"
@@ -8180,15 +8182,41 @@ async def open_box(interaction: discord.Interaction, box_type: str, currency: st
             data['wallet'] -= cost
             payment_text = f"${cost:,}"
         
-        # Generate rewards
-        gems = random.randint(box_data['gem_min'], box_data['gem_max'])
-        coins = random.randint(box_data['coin_min'], box_data['coin_max'])
+        # Generate rewards with risk factor - not guaranteed return
+        # Random chance system for different reward outcomes
+        reward_roll = random.random()
+        
+        # 60% chance for normal rewards, 25% for better, 15% for worse
+        if reward_roll < 0.15:  # Bad luck - reduced rewards
+            gems_multiplier = random.uniform(0.3, 0.7)
+            coins_multiplier = random.uniform(0.2, 0.6)
+            luck_text = "💀 Bad Luck!"
+        elif reward_roll < 0.6:  # Normal rewards
+            gems_multiplier = random.uniform(0.8, 1.2)
+            coins_multiplier = random.uniform(0.8, 1.2)
+            luck_text = "✨ Normal"
+        else:  # Good luck - bonus rewards
+            gems_multiplier = random.uniform(1.3, 2.5)
+            coins_multiplier = random.uniform(1.4, 2.8)
+            luck_text = "🍀 Lucky!"
+        
+        # Apply multipliers to base rewards
+        base_gems = random.randint(box_data['gem_min'], box_data['gem_max'])
+        base_coins = random.randint(box_data['coin_min'], box_data['coin_max'])
+        
+        gems = int(base_gems * gems_multiplier)
+        coins = int(base_coins * coins_multiplier)
+        
+        # Sometimes give NO coins at all (10% chance on cheaper boxes)
+        if box_type in ['starter', 'bronze'] and random.random() < 0.1:
+            coins = 0
+            luck_text = "💸 Empty!"
         
         data.setdefault('gems', 0)
         data['gems'] += gems
         data['wallet'] += coins
         
-        rewards = [f"💎 {gems} gems", f"💰 ${coins:,}"]
+        rewards = [f"💎 {gems} gems", f"💰 ${coins:,}", f"🎲 {luck_text}"]
         
         # NFT chance with rarity boost for higher tier boxes
         nft_obtained = False
@@ -8867,7 +8895,7 @@ async def lootbox_info(interaction: discord.Interaction):
         print(f"Lootbox info error: {e}")
 
 # Prefix command versions for compatibility
-@bot.command(aliases=['openbox', 'box'])
+@bot.command(name="open_box", aliases=['openbox', 'box'])
 async def open_box_prefix(ctx, box_type: str = "starter", currency: str = "wallet"):
     """Prefix version of open_box command"""
     try:
@@ -8898,7 +8926,7 @@ async def open_box_prefix(ctx, box_type: str = "starter", currency: str = "walle
         await ctx.send("❌ Error opening box!")
         print(f"Open box prefix error: {e}")
 
-@bot.command(aliases=['freebox', 'claimbox'])
+@bot.command(name="claim_free_box", aliases=['freebox', 'claimbox', 'claim_free_box'])
 async def claim_free_box_prefix(ctx):
     """Prefix version of claim_free_box command"""
     try:
@@ -8924,7 +8952,99 @@ async def claim_free_box_prefix(ctx):
         await ctx.send("❌ Error claiming free boxes!")
         print(f"Claim free box prefix error: {e}")
 
-@bot.command(aliases=['boxinfo', 'lootboxes'])
+@bot.command(name="check_lootboxes", aliases=["mylootboxes", "lootboxes"])
+async def check_lootboxes(ctx):
+    """Check user's lootbox stats via a prefix command"""
+    data = get_user_data(ctx.author.id)
+    stats = data.get('lootbox_stats', {})
+    if not stats:
+        await ctx.send("📦 You haven't opened any lootboxes yet!")
+        return
+    
+    embed = discord.Embed(
+        title="📊 Your Lootbox Statistics",
+        description="Track your lootbox opening history and rewards",
+        color=discord.Color.blue()
+    )
+
+    total_opened = sum(stats.values())
+    total_spent_wallet = sum(LOOTBOX_CONFIG[box]['wallet_cost'] * count for box, count in stats.items())
+
+    embed.add_field(
+        name="📦 Boxes Opened",
+        value=f"**Total:** {total_opened:,} boxes\n**Wallet Spent:** ${total_spent_wallet:,}",
+        inline=True
+    )
+
+    # Individual box stats
+    box_breakdown = []
+    for box_type, count in stats.items():
+        if count > 0:
+            box_data = LOOTBOX_CONFIG[box_type]
+            box_breakdown.append(f"{box_data['emoji']} {box_data['name']}: {count:,}")
+
+    if box_breakdown:
+        embed.add_field(
+            name="📈 Breakdown by Type",
+            value="\n".join(box_breakdown[:10]),  # Limit to prevent embed overflow
+            inline=True
+        )
+
+    embed.add_field(
+        name="💰 Current Balance",
+        value=f"Wallet: ${data['wallet']:,.2f}\nGems: {data.get('gems', 0):,}",
+        inline=True
+    )
+
+    await ctx.send(embed=embed)
+
+@bot.tree.command(name="check_lootboxes", description="Check your lootbox statistics.")
+async def check_lootboxes_slash(interaction: discord.Interaction):
+    """Check user's lootbox stats via a slash command"""
+    data = get_user_data(interaction.user.id)
+    stats = data.get('lootbox_stats', {})
+    if not stats:
+        await interaction.response.send_message("📦 You haven't opened any lootboxes yet!", ephemeral=True)
+        return
+
+    embed = discord.Embed(
+        title="📊 Your Lootbox Statistics",
+        description="Track your lootbox opening history and rewards",
+        color=discord.Color.blue()
+    )
+
+    total_opened = sum(stats.values())
+    total_spent_wallet = sum(LOOTBOX_CONFIG[box]['wallet_cost'] * count for box, count in stats.items())
+
+    embed.add_field(
+        name="📦 Boxes Opened",
+        value=f"**Total:** {total_opened:,} boxes\n**Wallet Spent:** ${total_spent_wallet:,}",
+        inline=True
+    )
+
+    # Individual box stats
+    box_breakdown = []
+    for box_type, count in stats.items():
+        if count > 0:
+            box_data = LOOTBOX_CONFIG[box_type]
+            box_breakdown.append(f"{box_data['emoji']} {box_data['name']}: {count:,}")
+
+    if box_breakdown:
+        embed.add_field(
+            name="📈 Breakdown by Type",
+            value="\n".join(box_breakdown[:10]),  # Limit to prevent embed overflow
+            inline=True
+        )
+
+    embed.add_field(
+        name="💰 Current Balance",
+        value=f"Wallet: ${data['wallet']:,.2f}\nGems: {data.get('gems', 0):,}",
+        inline=True
+    )
+
+    await interaction.response.send_message(embed=embed, ephemeral=True)
+
+@bot.command(aliases=['boxinfo', 'lootbox_info'])
 async def lootbox_info_prefix(ctx):
     """Prefix version of lootbox_info command"""
     try:
