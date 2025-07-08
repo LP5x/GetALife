@@ -8186,18 +8186,18 @@ async def open_box(interaction: discord.Interaction, box_type: str, currency: st
         # Random chance system for different reward outcomes
         reward_roll = random.random()
         
-        # 60% chance for normal rewards, 25% for better, 15% for worse
-        if reward_roll < 0.15:  # Bad luck - reduced rewards
+        # 50% chance for normal rewards, 25% for better, 25% for worse
+        if reward_roll < 0.25:  # Bad luck - reduced rewards
             gems_multiplier = random.uniform(0.3, 0.7)
-            coins_multiplier = random.uniform(0.2, 0.6)
+            coins_multiplier = random.uniform(0.3, 0.7)
             luck_text = "💀 Bad Luck!"
-        elif reward_roll < 0.6:  # Normal rewards
-            gems_multiplier = random.uniform(0.8, 1.2)
-            coins_multiplier = random.uniform(0.8, 1.2)
+        elif reward_roll < 0.75:  # Normal rewards
+            gems_multiplier = random.uniform(0.8, 1.0)
+            coins_multiplier = random.uniform(0.8, 1.0)
             luck_text = "✨ Normal"
         else:  # Good luck - bonus rewards
-            gems_multiplier = random.uniform(1.3, 2.5)
-            coins_multiplier = random.uniform(1.4, 2.8)
+            gems_multiplier = random.uniform(1.01, 2.0)
+            coins_multiplier = random.uniform(1.01, 2.0)
             luck_text = "🍀 Lucky!"
         
         # Apply multipliers to base rewards

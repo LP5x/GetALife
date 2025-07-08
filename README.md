@@ -82,7 +82,7 @@ A comprehensive Discord bot for financial simulation, stock trading, NFTs, casin
 - **Daily Gems**: Claim daily gem bonuses with streak multipliers
 - **Free Boxes**: Weekly free boxes and milestone rewards
 - **Statistics Dashboard**: Monitor spending patterns and rewards earned
-- **Risk-Based Rewards**: Random outcome system with luck factors (15% bad luck, 60% normal, 25% good luck)
+- **Risk-Based Rewards**: Random outcome system with luck factors (25% bad luck, 50% normal, 25% good luck)
 - **Personal Stats Tracking**: View detailed lootbox opening history and statistics
 
 ### 🛡️ Security & Analytics
@@ -389,6 +389,41 @@ Users can set personal risk management rules:
 
 # Claim free rewards
 !claim_free_box               # Weekly free boxes
+```
+
+### Risk-Based Lootbox Rewards
+
+The lootbox system now features a truly risky reward system - **no more guaranteed returns!**
+
+#### Reward Outcome Chances
+- **🎲 25% chance for bad luck** (30-70% of normal rewards)
+- **⚖️ 50% chance for normal rewards** (80-100% of base)
+- **🍀 25% chance for good luck** (101-200% bonus rewards)
+- **💸 10% chance for completely empty rewards** on cheaper boxes (Starter & Bronze)
+
+#### How It Works
+1. **Purchase any lootbox** with either wallet money or gems
+2. **Random outcome roll** determines your luck factor
+3. **Multipliers applied** to base gem and coin rewards
+4. **Risk vs. Reward** - Higher tier boxes have better base rewards but same luck system
+
+#### Risk Factors
+- **Bad Luck (💀)**: Significantly reduced rewards, making losses possible
+- **Normal (✨)**: Standard rewards close to base values
+- **Good Luck (🍀)**: Bonus rewards up to 2x the normal amount
+- **Empty (💸)**: Complete loss - only affects Starter and Bronze boxes
+
+#### Strategic Considerations
+- **No guaranteed profits** - each box is a genuine gamble
+- **Higher tier boxes** have better base rewards but same risk percentages
+- **Gem payments** often provide better value than wallet money
+- **Bulk purchasing** doesn't reduce risk - each box is independent
+
+```bash
+# Examples of risk-based outcomes
+!open_box gold wallet         # Could get 30% or 200% of expected rewards
+!open_box starter wallet      # 10% chance of getting nothing at all
+!open_box diamond gems        # High base rewards but same luck system
 ```
 
 ## 💼 Jobs & Careers System
