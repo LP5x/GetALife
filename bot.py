@@ -23,22 +23,26 @@ FINNHUB_API_KEY = os.getenv("FINNHUB_API_KEY")
 import firebase_admin
 from firebase_admin import credentials, db
 
-# Import optimized utilities
-try:
-    from utils.helpers import (
-        parse_amount, timing_decorator, admin_required, create_embed, 
-        rate_limit, error_handler, format_currency, cache
-    )
-    from config.constants import (
-        FIREBASE_DATABASE_URL, ADMIN_IDS, COLORS, FINNHUB_BASE_URL,
-        RATE_LIMIT_COMMANDS, LOOTBOX_TIERS
-    )
-except ImportError as e:
-    print(f"Warning: Could not import optimized utilities: {e}")
-    # Fallback to original constants
-    ADMIN_IDS = ["727786733500104715", "767963902649958400"]
-    FIREBASE_DATABASE_URL = "https://getalife-discord-default-rtdb.asia-southeast1.firebasedatabase.app"
-    FINNHUB_BASE_URL = "https://finnhub.io/api/v1"
+# Configuration constants (consolidated from config/constants.py)
+FINNHUB_BASE_URL = "https://finnhub.io/api/v1"
+FIREBASE_DATABASE_URL = "https://getalife-discord-default-rtdb.asia-southeast1.firebasedatabase.app"
+MAX_TRANSACTION_HISTORY = 50
+COLORS = {
+    'SUCCESS': 0x00FF00,
+    'ERROR': 0xFF0000,
+    'WARNING': 0xFFFF00,
+    'INFO': 0x0080FF,
+}
+RATE_LIMIT_COMMANDS = {'salary': 86400, 'daily_gems': 86400}
+LOOTBOX_TIERS = {
+    'starter': {'name': 'Starter Box', 'wallet_cost': 250, 'coin_min': 100, 'coin_max': 400},
+    'bronze': {'name': 'Bronze Box', 'wallet_cost': 500, 'coin_min': 200, 'coin_max': 800},
+    'silver': {'name': 'Silver Box', 'wallet_cost': 2000, 'coin_min': 800, 'coin_max': 2500},
+    'gold': {'name': 'Gold Box', 'wallet_cost': 5000, 'coin_min': 2000, 'coin_max': 8000},
+    'platinum': {'name': 'Platinum Box', 'wallet_cost': 12000, 'coin_min': 5000, 'coin_max': 15000},
+    'diamond': {'name': 'Diamond Box', 'wallet_cost': 25000, 'coin_min': 10000, 'coin_max': 30000},
+    'mythic': {'name': 'Mythic Box', 'wallet_cost': 50000, 'coin_min': 25000, 'coin_max': 75000}
+}
 
 # Initialize Firebase only if not already initialized
 cred = credentials.Certificate("firebaseshit.json")
@@ -60,10 +64,80 @@ intents.message_content = True
 intents.members = True
 bot = commands.Bot(command_prefix='!', intents=intents, help_command=None)
 
-# Integration with enhanced command handler and monitoring
-from utils.command_handler import get_command_handler
-from utils.performance import start_performance_monitoring
-command_handler = get_command_handler(bot)
+# Simple cache implementation (consolidated from utils/helpers.py)
+class AsyncCache:
+    def __init__(self, ttl: int = 300):
+        self.cache = {}
+        self.ttl = ttl
+
+    async def get(self, key: str):
+        if key in self.cache:
+            value, timestamp = self.cache[key]
+            if time.time() - timestamp < self.ttl:
+                return value
+            else:
+                del self.cache[key]
+        return None
+
+    async def set(self, key: str, value):
+        self.cache[key] = (value, time.time())
+
+    async def delete(self, key: str):
+        if key in self.cache:
+            del self.cache[key]
+
+    async def clear(self):
+        self.cache.clear()
+
+cache = AsyncCache()
+
+# Simplified database functions (consolidated from services/database.py)
+def get_user_data(user_id):
+    """Get user data from Firebase"""
+    try:
+        user_ref = db.reference(f'users/{user_id}')
+        data = user_ref.get()
+        if data is None:
+            # Initialize new user
+            data = {
+                'wallet': 0.0,
+                'bank': 0.0,
+                'stocks': {},
+                'fds': [],
+                'nfts': {},
+                'achievements': {},
+                'streak': 0,
+                'gems': 0,
+                'last_salary': None,
+                'last_gem_claim': None,
+                'transactions': []
+            }
+            user_ref.set(data)
+        return data
+    except Exception as e:
+        print(f"Error getting user data: {e}")
+        return {}
+
+def update_user_data(user_id, data):
+    """Update user data in Firebase"""
+    try:
+        user_ref = db.reference(f'users/{user_id}')
+        user_ref.set(data)
+        return True
+    except Exception as e:
+        print(f"Error updating user data: {e}")
+        return False
+
+# Core helper functions (consolidated from utils/helpers.py)
+def format_currency(amount: float) -> str:
+    """Format currency with proper comma separation"""
+    return f"${amount:,.2f}"
+
+def create_embed(title: str, description: str = "", color: int = None):
+    """Create a standardized embed"""
+    if color is None:
+        color = COLORS['INFO']
+    return discord.Embed(title=title, description=description, color=color)
 
 # Import and setup clan system
 try:
