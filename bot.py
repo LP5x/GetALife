@@ -598,6 +598,7 @@ class HelpView(ui.View):
                     "`!balance` / `!bal` - Show your elite financial dashboard\n"
                     "`!analytics` / `!stats` / `!performance` - Advanced performance analytics\n"
                     "`!help` - Show this comprehensive help menu\n"
+                    "`!version` / `!v` / `!info` - Show bot version and developer info\n"
                     "`!leaderboard` / `!ldb` - Global net worth rankings\n"
                     "`!serverleaderboard` / `!sldb` - Server-specific rankings"
                 ),
@@ -1097,6 +1098,44 @@ async def help_command(ctx):
     view = HelpView(ctx.author.id, is_admin)
     embed = view.get_embed(0)
     await ctx.send(embed=embed, view=view)
+
+@bot.command(name="version", aliases=["v", "info"])
+async def version_command(ctx):
+    """Display bot version and developer information."""
+    embed = discord.Embed(
+        title="🤖 GetAlife Bot Information",
+        description="Discord Financial Empire Bot",
+        color=discord.Color.blue()
+    )
+    embed.add_field(name="Version", value=BOT_VERSION, inline=True)
+    embed.add_field(name="Owner", value=BOT_OWNER, inline=True)
+    embed.add_field(name="Lead Developer", value=BOT_LEAD_DEVELOPER, inline=True)
+    embed.add_field(name="Language", value="Python 3.11+", inline=True)
+    embed.add_field(name="Framework", value="Discord.py", inline=True)
+    embed.add_field(name="Database", value="Firebase", inline=True)
+    embed.add_field(name="Features", value="Stock Trading, NFTs, Clans, Casino", inline=False)
+    embed.set_footer(text="Use !help for commands")
+    embed.timestamp = datetime.now(timezone.utc)
+    await ctx.send(embed=embed)
+
+@bot.tree.command(name="version", description="Show bot version and developer information")
+async def version_slash(interaction: discord.Interaction):
+    """Display bot version and developer information."""
+    embed = discord.Embed(
+        title="🤖 GetAlife Bot Information",
+        description="Discord Financial Empire Bot",
+        color=discord.Color.blue()
+    )
+    embed.add_field(name="Version", value=BOT_VERSION, inline=True)
+    embed.add_field(name="Owner", value=BOT_OWNER, inline=True)
+    embed.add_field(name="Lead Developer", value=BOT_LEAD_DEVELOPER, inline=True)
+    embed.add_field(name="Language", value="Python 3.11+", inline=True)
+    embed.add_field(name="Framework", value="Discord.py", inline=True)
+    embed.add_field(name="Database", value="Firebase", inline=True)
+    embed.add_field(name="Features", value="Stock Trading, NFTs, Clans, Casino", inline=False)
+    embed.set_footer(text="Use /help for commands")
+    embed.timestamp = datetime.now(timezone.utc)
+    await interaction.response.send_message(embed=embed)
 
 TRACKED_STOCKS_FILE = os.path.join('data', 'tracked_stocks.json')
 file_lock = threading.Lock()
