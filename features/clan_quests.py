@@ -1,7 +1,7 @@
 import discord
 from discord.ext import commands
 from discord import app_commands
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import random
 import uuid
 
@@ -134,7 +134,7 @@ class ClanQuests:
                 "current_progress": 0,
                 "reward": template["reward"],
                 "quest_type": quest_type,
-                "created_at": datetime.utcnow().isoformat(),
+                "created_at": datetime.now(timezone.utc).isoformat(),
                 "expires_at": self.get_quest_expiry(quest_type).isoformat(),
                 "completed": False,
                 "completed_at": None
@@ -148,7 +148,7 @@ class ClanQuests:
 
     def get_quest_expiry(self, quest_type):
         """Get expiry time for quest type"""
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         if quest_type == "daily":
             # Expires at midnight UTC
             return now.replace(hour=23, minute=59, second=59, microsecond=999999)
@@ -166,7 +166,7 @@ class ClanQuests:
             quests_data = quests_ref.get() or {}
             
             # Clean up expired quests
-            current_time = datetime.utcnow()
+            current_time = datetime.now(timezone.utc)
             active_quests = {}
             
             for quest_id, quest_data in quests_data.items():
@@ -194,7 +194,7 @@ class ClanQuests:
                     # Check if quest is completed
                     if quest_data['current_progress'] >= quest_data['target']:
                         quest_data['completed'] = True
-                        quest_data['completed_at'] = datetime.utcnow().isoformat()
+                        quest_data['completed_at'] = datetime.now(timezone.utc).isoformat()
                         updated_quests.append(quest_data)
                         
                         # Award rewards
@@ -258,7 +258,7 @@ class ClanQuests:
         """Ensure clan has daily quests for today"""
         try:
             quests = self.get_clan_quests(clan_id)
-            today = datetime.utcnow().date()
+            today = datetime.now(timezone.utc).date()
             
             # Check if we have daily quests for today
             has_daily_quest = False
@@ -286,7 +286,7 @@ class ClanQuests:
         """Ensure clan has weekly quests for this week"""
         try:
             quests = self.get_clan_quests(clan_id)
-            current_week = datetime.utcnow().isocalendar()[1]
+            current_week = datetime.now(timezone.utc).isocalendar()[1]
             
             # Check if we have weekly quests for this week
             has_weekly_quest = False
@@ -384,13 +384,15 @@ class ClanQuests:
                 color=discord.Color.red()
             )
 
-def setup_clan_quests(bot, get_user_data, update_user_data, db):
+def setup_clan_quests(bot, clan_system, get_user_data, update_user_data, db):
     """Setup clan quests system"""
     
-    # For now, we'll skip the clan quests system as it needs the clan system instance
-    # This will be properly integrated later
-    print("⚠️ Clan quests system setup skipped (needs clan system integration)")
-    return None
+    if not clan_system:
+        print("⚠️ Clan quests system setup skipped (clan system not available)")
+        return None
+    
+    # Initialize the quests system
+    quests_system = ClanQuests(clan_system)
     
     @bot.tree.command(name="clan_quests", description="View your clan's active quests")
     async def clan_quests(interaction: discord.Interaction):
@@ -424,3 +426,4 @@ def setup_clan_quests(bot, get_user_data, update_user_data, db):
             )
 
     return quests_system
+

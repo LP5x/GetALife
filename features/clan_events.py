@@ -1,7 +1,7 @@
 import discord
 from discord.ext import commands
 from discord import app_commands
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import random
 import uuid
 
@@ -58,9 +58,9 @@ def setup_clan_events(bot, clan_system):
                 'name': event_config['name'],
                 'description': event_config['description'],
                 'status': 'active',
-                'created_at': datetime.utcnow().isoformat(),
-                'starts_at': datetime.utcnow().isoformat(),
-                'ends_at': (datetime.utcnow() + timedelta(days=event_config['duration_days'])).isoformat(),
+                'created_at': datetime.now(timezone.utc).isoformat(),
+                'starts_at': datetime.now(timezone.utc).isoformat(),
+                'ends_at': (datetime.now(timezone.utc) + timedelta(days=event_config['duration_days'])).isoformat(),
                 'duration_days': event_config['duration_days'],
                 'rewards': event_config['reward'],
                 'participating_clans': {},
@@ -132,7 +132,7 @@ def setup_clan_events(bot, clan_system):
             # Calculate time remaining
             try:
                 end_time = datetime.fromisoformat(event_data['ends_at'])
-                time_remaining = end_time - datetime.utcnow()
+                time_remaining = end_time - datetime.now(timezone.utc)
                 
                 if time_remaining.total_seconds() <= 0:
                     time_text = "⏰ Event has ended!"
@@ -289,7 +289,7 @@ def setup_clan_events(bot, clan_system):
                             updates = {
                                 'bank/balance': current_bank + tier_rewards['coins'],
                                 'stats/events_won': clan_data.get('stats', {}).get('events_won', 0) + (1 if i == 0 else 0),
-                                'last_active': datetime.utcnow().isoformat()
+                                'last_active': datetime.now(timezone.utc).isoformat()
                             }
                             
                             clan_system.update_clan_data(clan['clan_id'], updates)
@@ -316,7 +316,7 @@ def setup_clan_events(bot, clan_system):
             # Mark event as completed
             events_ref.child(event_id).update({
                 'status': 'completed',
-                'ended_at': datetime.utcnow().isoformat(),
+                'ended_at': datetime.now(timezone.utc).isoformat(),
                 'final_leaderboard': final_scores,
                 'rewards_distributed': rewards_distributed
             })
@@ -419,3 +419,4 @@ def calculate_clan_event_score(clan_data, event_type):
     except Exception as e:
         print(f"Error calculating event score: {e}")
         return 0
+

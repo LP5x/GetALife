@@ -8,7 +8,7 @@ from discord.ext import commands, tasks
 from discord import app_commands, ui
 import json
 import os
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional, Tuple
 import random
 import asyncio
@@ -50,7 +50,7 @@ class GuildBankingSystem:
                 'total_contributions': 0,
                 'voting_power': {},
                 'investment_history': [],
-                'creation_date': datetime.utcnow().isoformat(),
+            'created_at': datetime.now(timezone.utc).isoformat(),
                 'managers': []
             }
             self.save_guild_data()
@@ -79,7 +79,7 @@ class GuildBankingSystem:
                 'type': 'deposit',
                 'user_id': user_id,
                 'amount': amount,
-                'timestamp': datetime.utcnow().isoformat(),
+                'timestamp': datetime.now(timezone.utc).isoformat(),
                 'balance_after': guild_data['bank_balance']
             })
             
@@ -115,7 +115,7 @@ class GuildBankingSystem:
                 'amount': amount,
                 'shares': shares,
                 'price': price,
-                'timestamp': datetime.utcnow().isoformat(),
+                'timestamp': datetime.now(timezone.utc).isoformat(),
                 'balance_after': guild_data['bank_balance']
             })
             
@@ -152,7 +152,7 @@ class GuildBankingSystem:
                 'amount': sale_value,
                 'shares': shares,
                 'price': price,
-                'timestamp': datetime.utcnow().isoformat(),
+                'timestamp': datetime.now(timezone.utc).isoformat(),
                 'balance_after': guild_data['bank_balance']
             })
             
@@ -203,14 +203,14 @@ class TradingContestSystem:
     async def create_contest(self, guild_id: str, name: str, duration_days: int, entry_fee: float, prize_pool: float) -> str:
         """Create a new trading contest"""
         try:
-            contest_id = f"{guild_id}_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}"
+            contest_id = f"{guild_id}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}"
             
-            end_date = datetime.utcnow() + timedelta(days=duration_days)
+            end_date = datetime.now(timezone.utc) + timedelta(days=duration_days)
             
             self.contest_data[contest_id] = {
                 'name': name,
                 'guild_id': guild_id,
-                'start_date': datetime.utcnow().isoformat(),
+                'start_date': datetime.now(timezone.utc).isoformat(),
                 'end_date': end_date.isoformat(),
                 'entry_fee': entry_fee,
                 'prize_pool': prize_pool,
@@ -251,7 +251,7 @@ class TradingContestSystem:
                 'balance': contest['rules']['starting_balance'],
                 'portfolio': {},
                 'trades': [],
-                'join_date': datetime.utcnow().isoformat(),
+                'join_date': datetime.now(timezone.utc).isoformat(),
                 'daily_trades': 0,
                 'last_trade_date': None,
                 'total_return': 0,
@@ -280,7 +280,7 @@ class TradingContestSystem:
             participant = contest['participants'][user_id]
             
             # Check daily trade limit
-            today = datetime.utcnow().date().isoformat()
+            today = datetime.now(timezone.utc).date().isoformat()
             if participant['last_trade_date'] != today:
                 participant['daily_trades'] = 0
                 participant['last_trade_date'] = today
@@ -316,7 +316,7 @@ class TradingContestSystem:
                 'shares': shares,
                 'price': price,
                 'value': trade_value,
-                'timestamp': datetime.utcnow().isoformat()
+                'timestamp': datetime.now(timezone.utc).isoformat()
             })
             
             participant['daily_trades'] += 1
@@ -389,9 +389,9 @@ class VotingSystem:
     async def create_vote(self, guild_id: str, creator_id: str, title: str, description: str, options: List[str], duration_hours: int = 24) -> str:
         """Create a new vote"""
         try:
-            vote_id = f"{guild_id}_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}"
+            vote_id = f"{guild_id}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}"
             
-            end_time = datetime.utcnow() + timedelta(hours=duration_hours)
+            end_time = datetime.now(timezone.utc) + timedelta(hours=duration_hours)
             
             self.vote_data[vote_id] = {
                 'guild_id': guild_id,
@@ -401,7 +401,7 @@ class VotingSystem:
                 'options': options,
                 'votes': {},  # user_id: option_index
                 'vote_weights': {},  # user_id: weight
-                'start_time': datetime.utcnow().isoformat(),
+                'start_time': datetime.now(timezone.utc).isoformat(),
                 'end_time': end_time.isoformat(),
                 'status': 'active',
                 'results': {}
@@ -425,7 +425,7 @@ class VotingSystem:
             if vote['status'] != 'active':
                 return False
             
-            if datetime.utcnow() > datetime.fromisoformat(vote['end_time']):
+            if datetime.now(timezone.utc) > datetime.fromisoformat(vote['end_time']):
                 vote['status'] = 'expired'
                 self.save_vote_data()
                 return False
@@ -508,8 +508,8 @@ class SocialInteractionSystem:
                 'following': [],
                 'activity_log': [],
                 'public_portfolio': False,
-                'join_date': datetime.utcnow().isoformat(),
-                'last_active': datetime.utcnow().isoformat()
+                'join_date': datetime.now(timezone.utc).isoformat(),
+                'last_active': datetime.now(timezone.utc).isoformat()
             }
             self.save_social_data()
         return self.social_data[user_id]
@@ -563,11 +563,11 @@ class SocialInteractionSystem:
             activity = {
                 'type': activity_type,
                 'description': description,
-                'timestamp': datetime.utcnow().isoformat()
+                'timestamp': datetime.now(timezone.utc).isoformat()
             }
             
             profile['activity_log'].append(activity)
-            profile['last_active'] = datetime.utcnow().isoformat()
+            profile['last_active'] = datetime.now(timezone.utc).isoformat()
             
             # Keep only last 100 activities
             if len(profile['activity_log']) > 100:
@@ -831,3 +831,4 @@ def setup_community_features(bot, get_user_data_func, update_user_data_func, db_
         'voting_system': voting_system,
         'social_system': social_system
     }
+

@@ -1,7 +1,7 @@
 import discord
 from discord.ext import commands
 from discord import app_commands
-from datetime import datetime
+from datetime import datetime, timezone
 import uuid
 
 class ClanAchievements:
@@ -325,7 +325,7 @@ class ClanAchievements:
                 clan_data['achievements'] = {}
             
             clan_data['achievements'][achievement_id] = {
-                'earned_at': datetime.utcnow().isoformat(),
+                'earned_at': datetime.now(timezone.utc).isoformat(),
                 'name': achievement['name'],
                 'description': achievement['description'],
                 'emoji': achievement['emoji'],
@@ -376,7 +376,7 @@ class ClanAchievements:
             # Update clan data
             self.clan_system.update_clan_data(clan_id, {
                 'achievements': clan_data['achievements'],
-                'last_active': datetime.utcnow().isoformat()
+                'last_active': datetime.now(timezone.utc).isoformat()
             })
             
             return True
@@ -520,57 +520,7 @@ def setup_clan_achievements(bot, clan_system):
                 ephemeral=True
             )
 
-    @bot.tree.command(name="achievement_list", description="View all available clan achievements")
-    async def achievement_list(interaction: discord.Interaction):
-        """Display all available clan achievements"""
-        try:
-            embed = discord.Embed(
-                title="🏅 All Clan Achievements",
-                description="Complete these challenges to unlock exclusive rewards and perks!",
-                color=discord.Color.gold()
-            )
-            
-            # Group achievements by rarity
-            rarity_order = ["legendary", "epic", "rare", "uncommon", "common"]
-            
-            for rarity in rarity_order:
-                rarity_achievements = []
-                for achievement_id, achievement in achievements_system.achievements.items():
-                    if achievement.get('rarity') == rarity:
-                        rewards = achievement['rewards']
-                        reward_text = f"XP: {rewards.get('clan_xp', 0)}, Bank: ${rewards.get('clan_bank', 0):,}, Gems: {rewards.get('gems_per_member', 0)}"
-                        
-                        rarity_achievements.append(
-                            f"{achievement['emoji']} **{achievement['name']}**\\n"
-                            f"   {achievement['description']}\\n"
-                            f"   Rewards: {reward_text}"
-                        )
-                
-                if rarity_achievements:
-                    rarity_emojis = {
-                        "legendary": "👑",
-                        "epic": "💜", 
-                        "rare": "🥇",
-                        "uncommon": "🥈",
-                        "common": "🥉"
-                    }
-                    
-                    embed.add_field(
-                        name=f"{rarity_emojis.get(rarity, '🏅')} {rarity.title()} Achievements",
-                        value="\\n\\n".join(rarity_achievements),
-                        inline=False
-                    )
-            
-            embed.set_footer(text="Use /clan_achievements to check your progress!")
-            
-            await interaction.response.send_message(embed=embed)
-            
-        except Exception as e:
-            print(f"Error in achievement_list: {e}")
-            await interaction.response.send_message(
-                "❌ An error occurred while loading achievement list!",
-                ephemeral=True
-            )
+    # achievement_list command handled by premium economy system
 
     # Prefix command versions
     @bot.command(name="clan_achievements", aliases=["ca"])
@@ -578,9 +528,5 @@ def setup_clan_achievements(bot, clan_system):
         """Prefix version of clan achievements"""
         await ctx.send("Use the slash command `/clan_achievements` to view your clan's achievements!")
 
-    @bot.command(name="achievement_list", aliases=["al"])
-    async def achievement_list_prefix(ctx):
-        """Prefix version of achievement list"""
-        await ctx.send("Use the slash command `/achievement_list` to view all available achievements!")
 
     return achievements_system

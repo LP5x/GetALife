@@ -1,7 +1,7 @@
 import discord
 from discord.ext import commands
 from discord import app_commands
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import asyncio
 import random
 import uuid
@@ -86,7 +86,7 @@ class ClanRewardsPool:
             active_rewards = []
             rewards_data = clan_data.get('rewards_pool', {})
             
-            current_time = datetime.utcnow()
+            current_time = datetime.now(timezone.utc)
             
             for reward_id, reward_data in rewards_data.items():
                 # Check if reward is still active
@@ -127,7 +127,7 @@ class ClanRewardsPool:
             if 'rewards_pool' not in clan_data:
                 clan_data['rewards_pool'] = {}
             
-            current_time = datetime.utcnow()
+            current_time = datetime.now(timezone.utc)
             granted_rewards = []
             
             for reward_id in rewards_to_grant:
@@ -212,7 +212,7 @@ class ClanRewardsPool:
                             'active': True,
                             'tier': box_tier,
                             'last_claimed': None,
-                            'expires_at': (datetime.utcnow() + timedelta(days=reward_config.get('duration_days', 7))).isoformat()
+                            'expires_at': (datetime.now(timezone.utc) + timedelta(days=reward_config.get('duration_days', 7))).isoformat()
                         }
                         
                         self.clan_system.update_user_data(int(member_id), user_data)
@@ -243,19 +243,19 @@ class ClanRewardsPool:
             
             # Check if expired
             expires_at = datetime.fromisoformat(daily_lootbox.get('expires_at'))
-            if datetime.utcnow() > expires_at:
+            if datetime.now(timezone.utc) > expires_at:
                 return False, "Daily lootbox has expired"
             
             # Check if already claimed today
             last_claimed = daily_lootbox.get('last_claimed')
             if last_claimed:
                 last_claimed_time = datetime.fromisoformat(last_claimed)
-                if (datetime.utcnow() - last_claimed_time).days < 1:
-                    hours_left = 24 - (datetime.utcnow() - last_claimed_time).seconds // 3600
+                if (datetime.now(timezone.utc) - last_claimed_time).days < 1:
+                    hours_left = 24 - (datetime.now(timezone.utc) - last_claimed_time).seconds // 3600
                     return False, f"Daily lootbox already claimed! Try again in {hours_left} hours"
             
             # Update last claimed time
-            daily_lootbox['last_claimed'] = datetime.utcnow().isoformat()
+            daily_lootbox['last_claimed'] = datetime.now(timezone.utc).isoformat()
             user_data['clan_rewards']['daily_lootbox'] = daily_lootbox
             self.clan_system.update_user_data(user_id, user_data)
             
@@ -316,7 +316,7 @@ class ClanRewardsPool:
             if not rewards_data:
                 return True
             
-            current_time = datetime.utcnow()
+            current_time = datetime.now(timezone.utc)
             expired_rewards = []
             
             for reward_id, reward_data in rewards_data.items():
@@ -363,7 +363,7 @@ class ClanRewardsPool:
                 expires_at = reward['expires_at']
                 
                 # Calculate time remaining
-                now = datetime.utcnow()
+                now = datetime.now(timezone.utc)
                 time_remaining = expires_at - now
                 
                 if time_remaining.total_seconds() > 0:

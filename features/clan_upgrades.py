@@ -1,7 +1,7 @@
 import discord
 from discord.ext import commands
 from discord import app_commands
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import uuid
 
 class ClanUpgrades:
@@ -343,7 +343,7 @@ class ClanUpgrades:
             
             current_upgrades[upgrade_id] = {
                 'level': next_level,
-                'purchased_at': datetime.utcnow().isoformat(),
+            'purchased_at': datetime.now(timezone.utc).isoformat(),
                 'total_spent': current_upgrades.get(upgrade_id, {}).get('total_spent', 0) + cost
             }
             
@@ -351,7 +351,7 @@ class ClanUpgrades:
             updates = {
                 'bank/balance': new_bank_balance,
                 'upgrades': current_upgrades,
-                'last_active': datetime.utcnow().isoformat()
+            'last_updated': datetime.now(timezone.utc).isoformat()
             }
             
             if self.clan_system.update_clan_data(clan_id, updates):

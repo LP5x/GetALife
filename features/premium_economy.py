@@ -9,7 +9,7 @@ from discord import ui
 import json
 import asyncio
 import os
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional
 
 class GemsSystem:
@@ -39,7 +39,7 @@ class GemsSystem:
             gem_history.append({
                 'amount': amount,
                 'source': source,
-                'timestamp': datetime.utcnow().isoformat(),
+                'timestamp': datetime.now(timezone.utc).isoformat(),
                 'balance_after': user_data['gems']
             })
             
@@ -66,7 +66,7 @@ class GemsSystem:
             gem_history.append({
                 'amount': -amount,
                 'source': f"spent_on_{item}",
-                'timestamp': datetime.utcnow().isoformat(),
+                'timestamp': datetime.now(timezone.utc).isoformat(),
                 'balance_after': user_data['gems']
             })
             
@@ -271,7 +271,7 @@ class AchievementSystem:
             # Add to user achievements
             user_achievements = user_data.setdefault('achievements', {})
             user_achievements[achievement_id] = {
-                'earned_at': datetime.utcnow().isoformat(),
+                'earned_at': datetime.now(timezone.utc).isoformat(),
                 'name': achievement['name'],
                 'description': achievement['description'],
                 'emoji': achievement['emoji'],
@@ -493,7 +493,7 @@ def setup_premium_economy(bot, get_user_data_func, update_user_data_func, db_ref
             
             # Check last claim time
             last_claim = data.get('last_gem_claim')
-            now = datetime.utcnow()
+            now = datetime.now(timezone.utc)
             
             if last_claim:
                 last_claim_time = datetime.fromisoformat(last_claim)
@@ -627,7 +627,7 @@ def setup_premium_economy(bot, get_user_data_func, update_user_data_func, db_ref
             
             # Check last claim
             last_claim = data.get('last_gem_claim')
-            now = datetime.utcnow()
+            now = datetime.now(timezone.utc)
             
             if last_claim:
                 last_claim_time = datetime.fromisoformat(last_claim)
@@ -826,7 +826,7 @@ def setup_premium_economy(bot, get_user_data_func, update_user_data_func, db_ref
             
             # Check last claim time
             last_claim = user_data.get('last_gem_claim')
-            now = datetime.utcnow()
+            now = datetime.now(timezone.utc)
             
             if last_claim:
                 try:
@@ -951,3 +951,4 @@ def setup_premium_economy(bot, get_user_data_func, update_user_data_func, db_ref
         'achievement_system': achievement_system,
         'check_achievements': check_all_achievements
     }
+

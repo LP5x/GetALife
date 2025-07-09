@@ -12,7 +12,7 @@ from features.clan_channels import setup_clan_channels
 import discord
 from discord.ext import commands
 from discord import app_commands
-from datetime import datetime
+from datetime import datetime, timezone
 
 def setup_complete_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
     """
@@ -69,7 +69,7 @@ def setup_complete_clan_system(bot, get_user_data_func, update_user_data_func, d
             clan_system.update_clan_data(clan_id, {
                 f'members/{user_id}': None,
                 'stats/member_count': len(clan_data.get('members', {})) - 1,
-                'last_active': datetime.utcnow().isoformat()
+                'last_active': datetime.now(timezone.utc).isoformat()
             })
             
             # Remove member from clan channel
@@ -154,7 +154,7 @@ def setup_complete_clan_system(bot, get_user_data_func, update_user_data_func, d
             clan_system.update_clan_data(clan_id, {
                 f'members/{target_id}': None,
                 'stats/member_count': len(clan_data.get('members', {})) - 1,
-                'last_active': datetime.utcnow().isoformat()
+                'last_active': datetime.now(timezone.utc).isoformat()
             })
             
             # Remove member from clan channel
@@ -229,7 +229,7 @@ def setup_complete_clan_system(bot, get_user_data_func, update_user_data_func, d
             # Promote to officer
             clan_system.update_clan_data(clan_id, {
                 f'members/{target_id}/role': 'officer',
-                'last_active': datetime.utcnow().isoformat()
+                'last_active': datetime.now(timezone.utc).isoformat()
             })
             
             # Add to officers list
@@ -301,7 +301,7 @@ def setup_complete_clan_system(bot, get_user_data_func, update_user_data_func, d
             # Demote to member
             clan_system.update_clan_data(clan_id, {
                 f'members/{target_id}/role': 'member',
-                'last_active': datetime.utcnow().isoformat()
+                'last_active': datetime.now(timezone.utc).isoformat()
             })
             
             # Remove from officers list

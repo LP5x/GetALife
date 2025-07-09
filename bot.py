@@ -2112,7 +2112,7 @@ async def execute_buy_order(user_id: str, user_data: dict, symbol: str, amount: 
             'price': price,
             'shares': shares,
             'reason': reason,
-            'timestamp': datetime.utcnow().isoformat()
+            'timestamp': datetime.now(timezone.utc).isoformat()
         })
         
         # Keep only last 50 trades
@@ -2163,7 +2163,7 @@ async def execute_sell_order(user_id: str, user_data: dict, symbol: str, shares:
             'shares': shares,
             'gain_loss': sale_value - invested_part,
             'reason': reason,
-            'timestamp': datetime.utcnow().isoformat()
+            'timestamp': datetime.now(timezone.utc).isoformat()
         })
         
         # Keep only last 50 trades
@@ -2253,7 +2253,7 @@ def get_user_data(user_id):
         if "fd" in user_data and user_data["fd"] > 0:
             fd_obj = {
                 "amount": user_data["fd"],
-                "start": user_data.get("fd_timestamp", datetime.utcnow().isoformat()),
+                "start": user_data.get("fd_timestamp", datetime.now(timezone.utc).isoformat()),
                 "duration": 7,  # default 7 days
                 "rate": 0.05,   # default 5% per day
                 "matured": False
@@ -2356,23 +2356,44 @@ if setup_nft_system:
         print(f"❌ Failed to initialize NFT system: {e}")
 
 # Initialize individual clan features
-# Note: These features expect (bot, clan_system) but we need to pass the clan_system instance
-# For now, we'll skip these as they need proper clan system integration
-print("⚠️ Individual clan features initialization skipped (need clan_system instance)")
-
-# TODO: Properly integrate these features with the clan system
-# if setup_clan_achievements and clan_system:
-#     setup_clan_achievements(bot, clan_system)
-# if setup_clan_channels and clan_system:
-#     setup_clan_channels(bot, clan_system)
-# if setup_clan_events and clan_system:
-#     setup_clan_events(bot, clan_system)
-# if setup_clan_quests and clan_system:
-#     setup_clan_quests(bot, clan_system)
-# if setup_clan_rewards and clan_system:
-#     setup_clan_rewards(bot, clan_system)
-# if setup_clan_upgrades and clan_system:
-#     setup_clan_upgrades(bot, clan_system)
+# These features now use the properly initialized clan_system instance
+if clan_system:
+    if setup_clan_achievements:
+        try:
+            setup_clan_achievements(bot, clan_system)
+            print("✅ Clan achievements system initialized successfully")
+        except Exception as e:
+            print(f"❌ Failed to initialize clan achievements system: {e}")
+    
+    if setup_clan_channels:
+        try:
+            setup_clan_channels(bot, clan_system)
+            print("✅ Clan channels system initialized successfully")
+        except Exception as e:
+            print(f"❌ Failed to initialize clan channels system: {e}")
+    
+    if setup_clan_events:
+        try:
+            setup_clan_events(bot, clan_system)
+            print("✅ Clan events system initialized successfully")
+        except Exception as e:
+            print(f"❌ Failed to initialize clan events system: {e}")
+    
+    if setup_clan_quests:
+        try:
+            setup_clan_quests(bot, clan_system, get_user_data, update_user_data, db)
+            print("✅ Clan quests system initialized successfully")
+        except Exception as e:
+            print(f"❌ Failed to initialize clan quests system: {e}")
+    
+    if setup_clan_upgrades:
+        try:
+            setup_clan_upgrades(bot, clan_system)
+            print("✅ Clan upgrades system initialized successfully")
+        except Exception as e:
+            print(f"❌ Failed to initialize clan upgrades system: {e}")
+else:
+    print("⚠️ Clan system not available - individual clan features disabled")
 
 # ==================== JOBS/CAREERS SYSTEM ====================
 
@@ -2537,7 +2558,7 @@ async def choose_career_slash(interaction: discord.Interaction, career: str):
         
         # Set new career
         user_data['career'] = career
-        user_data['career_start_date'] = datetime.utcnow().isoformat()
+        user_data['career_start_date'] = datetime.now(timezone.utc).isoformat()
         update_user_data(interaction.user.id, user_data)
         
         career_info = CAREERS_DATA[career]
@@ -2618,7 +2639,7 @@ async def choose_career(ctx, career: str = None):
         
         # Set new career
         user_data['career'] = career
-        user_data['career_start_date'] = datetime.utcnow().isoformat()
+        user_data['career_start_date'] = datetime.now(timezone.utc).isoformat()
         update_user_data(ctx.author.id, user_data)
         
         career_info = CAREERS_DATA[career]
@@ -2724,7 +2745,7 @@ async def career_info_slash(interaction: discord.Interaction):
         if start_date:
             try:
                 start_dt = datetime.fromisoformat(start_date)
-                days_active = (datetime.utcnow() - start_dt).days
+                days_active = (datetime.now(timezone.utc) - start_dt).days
                 embed.add_field(
                     name="📅 Career Stats",
                     value=f"Days Active: {days_active}\nCareer Change Fee: $5,000",
@@ -2803,7 +2824,7 @@ async def career_info(ctx):
         if start_date:
             try:
                 start_dt = datetime.fromisoformat(start_date)
-                days_active = (datetime.utcnow() - start_dt).days
+                days_active = (datetime.now(timezone.utc) - start_dt).days
                 embed.add_field(
                     name="📅 Career Stats",
                     value=f"Days Active: {days_active}\nCareer Change Fee: $5,000",
@@ -2824,7 +2845,7 @@ async def career_info(ctx):
 async def salary(ctx):
     user_id = ctx.author.id
     data = get_user_data(user_id)
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
 
     if data['last_salary_time']:
         try:
@@ -2965,7 +2986,7 @@ async def create_fd_status_embed(user_id):
             inline=False
         )
         return embed
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     for i, fd in enumerate(active_fds):
         amount = fd.get("amount", 0)
         duration = fd.get("duration", 7)
@@ -3107,7 +3128,7 @@ def create_balance_embed_and_view(user_id):
     total_fd_value = 0
     active_fds = 0
     matured_fds = 0
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     
     for fd in fds:
         if not fd.get("isWithdrawn", False):
@@ -3209,10 +3230,10 @@ def create_balance_embed_and_view(user_id):
     )
     
     embed.set_footer(
-        text=f"🔄 Last updated: {datetime.utcnow().strftime('%H:%M UTC')} • Use buttons for quick actions",
+        text=f"🔄 Last updated: {datetime.now(timezone.utc).strftime('%H:%M UTC')} • Use buttons for quick actions",
         icon_url="https://cdn.discordapp.com/emojis/741690906059415654.png"
     )
-    embed.timestamp = datetime.utcnow()
+    embed.timestamp = datetime.now(timezone.utc)
     
     view = EnhancedBalanceView(user_id)
     return embed, view
@@ -3728,7 +3749,7 @@ class AddStrategyModal(ui.Modal, title='📊 Add Trading Strategy'):
                 "symbol": symbol_val,
                 "budget": budget_val,
                 "type": strategy_val,
-                "created": datetime.utcnow().isoformat(),
+                "created": datetime.now(timezone.utc).isoformat(),
                 "active": True
             }
             
@@ -3835,7 +3856,7 @@ class SellNFTModal(ui.Modal, title='💰 Sell NFT'):
                 "price": price_val,
                 "type": "sale",
                 "status": "active",
-                "created": datetime.utcnow().isoformat()
+                "created": datetime.now(timezone.utc).isoformat()
             }
             
             marketplace_ref.child(listing_id).set(listing)
@@ -4186,7 +4207,7 @@ def check_suspicious_activity(user_data, action):
     security = user_data.setdefault("security", {})
     
     # Simple rate limiting and pattern detection
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     last_login = security.get("last_login")
     
     if last_login:
@@ -4244,10 +4265,7 @@ async def analytics_command(ctx):
     view = AnalyticsView(ctx.author.id)
     await ctx.send(embed=embed, view=view)
 
-@bot.command(name="nft_collection", aliases=["nfts", "collection"])
-async def nft_collection_command(ctx):
-    """View and manage your NFT collection"""
-    await show_nft_collection_from_message(ctx)
+# nft_collection prefix command removed - handled by NFT system feature
 
 async def show_nft_collection_from_message(ctx):
     """Display user's NFT collection from message context"""
@@ -4416,7 +4434,7 @@ async def nft_sell_command(ctx, nft_id: str = None, price: str = None):
             "price": price_val,
             "type": "sale",
             "status": "active",
-            "created": datetime.utcnow().isoformat()
+            "created": datetime.now(timezone.utc).isoformat()
         }
         
         marketplace_ref.child(listing_id).set(listing)
@@ -4841,7 +4859,7 @@ async def add_strategy_command(ctx, symbol: str = None, budget: str = None, stra
             "symbol": symbol_val,
             "budget": budget_val,
             "type": strategy_val,
-            "created": datetime.utcnow().isoformat(),
+            "created": datetime.now(timezone.utc).isoformat(),
             "active": True
         }
         
@@ -5735,7 +5753,7 @@ async def deposit_fd(ctx, amount, duration: int = 7):
         rate = 0.07
     else:
         rate = 0.10
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     mature_time = now + timedelta(days=duration)
     fd_obj = {
         "amount": parsed_amount,
@@ -5758,7 +5776,7 @@ def withdraw_single_fd(user_data, fd_index, penalty_rate=0.20):
     Returns a tuple: (success, message, fd_result or None)
     fd_result: dict with fd info, payout, penalty_applied (bool), penalty_amount
     """
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     fds = user_data.get("fds", [])
     if fd_index < 0 or fd_index >= len(fds):
         return False, "Invalid FD number.", None
@@ -5815,7 +5833,7 @@ def withdraw_fd(user_data, penalty_rate=0.20):
     Returns a tuple: (total_payout, list_of_fd_results)
     Each fd_result: dict with fd info, payout, penalty_applied (bool), penalty_amount
     """
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     total_payout = 0
     fd_results = []
     for fd in user_data.get("fds", []):
@@ -5937,7 +5955,7 @@ class CreateFDModal(ui.Modal, title='Create Fixed Deposit'):
             else:
                 rate = 0.10
             
-            now = datetime.utcnow()
+            now = datetime.now(timezone.utc)
             mature_time = now + timedelta(days=fd_duration)
             fd_obj = {
                 "amount": fd_amount,
@@ -5985,7 +6003,7 @@ def create_fd_embed_and_view(user_id):
         view = FDManagementView(user_id)
         return embed, view
     
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     total_invested = 0
     total_matured_value = 0
     matured_count = 0
@@ -6120,7 +6138,7 @@ async def fd_status(ctx):
         color=discord.Color.blue()
     )
     
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     total_invested = 0
     total_matured_value = 0
     matured_count = 0
@@ -6357,7 +6375,7 @@ class QuickSellModal(ui.Modal, title='Quick Stock Sale'):
                                 'invested_part': invested_part,
                                 'gain_loss': gain_loss,
                                 'gain_percent': gain_percent,
-                                'timestamp': datetime.utcnow().isoformat()
+                                'timestamp': datetime.now(timezone.utc).isoformat()
                             })
                             
                             data['wallet'] += sale_value
@@ -6591,7 +6609,7 @@ async def sell(ctx, symbol: str, amount_or_shares: str):
                 'invested_part': invested_part,
                 'gain_loss': gain,
                 'gain_percent': gain_percent,
-                'timestamp': datetime.utcnow().isoformat()
+                'timestamp': datetime.now(timezone.utc).isoformat()
             })
 
             # Update user data
@@ -6698,7 +6716,7 @@ async def sell_slash(interaction: discord.Interaction, symbol: str, amount: str)
                     'invested_part': invested_part,
                     'gain_loss': gain,
                     'gain_percent': gain_percent,
-                    'timestamp': datetime.utcnow().isoformat()
+                    'timestamp': datetime.now(timezone.utc).isoformat()
                 })
 
                 # Update user data
@@ -6969,7 +6987,7 @@ async def create_portfolio_embed_and_view(user_id):
     )
     
     embed.set_footer(text="Select a stock from the menu below for detailed analysis")
-    embed.timestamp = datetime.utcnow()
+    embed.timestamp = datetime.now(timezone.utc)
     
     # Create view with buttons and select menu
     view = PortfolioView(user_id, successful_stocks)
@@ -7143,7 +7161,7 @@ async def sales_history_slash(interaction: discord.Interaction):
 @tasks.loop(hours=24)
 async def apply_fd_interest():
     all_data = load_data()
-    now = datetime.utcnow()  # Use timezone-naive UTC
+    now = datetime.now(timezone.utc)  # Use timezone-naive UTC
     for user_id, data in all_data.items():
         # FD interest: nothing to do, FDs are handled at creation/withdrawal now
         # This block is kept for compatibility and future logic if needed
@@ -7173,7 +7191,7 @@ async def salary_slash(interaction: discord.Interaction):
     try:
         user_id = interaction.user.id
         data = get_user_data(user_id)
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         if data['last_salary_time']:
             try:
                 last_time = datetime.fromisoformat(data['last_salary_time'])
@@ -7272,7 +7290,7 @@ async def deposit_fd_slash(interaction: discord.Interaction, amount: float, dura
         rate = 0.07
     else:
         rate = 0.10
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     mature_time = now + timedelta(days=duration)
     fd_obj = {
         "amount": amount,
@@ -7313,7 +7331,7 @@ async def withdraw_fd_slash(interaction: discord.Interaction, fd_number: int = N
             mature_time = fd.get("matureTime")
             if isinstance(mature_time, str):
                 mature_time = datetime.fromisoformat(mature_time)
-            now = datetime.utcnow()
+            now = datetime.now(timezone.utc)
             days_left = max(0, (mature_time - now).days)
             status = "Matured" if now >= mature_time else f"{days_left}d left"
             msg += f"FD#{i+1}: ${amount:.2f} | {duration}d @ {rate*100:.2f}%/d | {status}\n"
@@ -7358,7 +7376,7 @@ async def fd_status_slash(interaction: discord.Interaction):
         color=discord.Color.blue()
     )
     
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     total_invested = 0
     total_matured_value = 0
     matured_count = 0
@@ -7591,7 +7609,7 @@ async def nft_sell_slash(interaction: discord.Interaction, nft_id: str, price: f
             "price": price,
             "type": "sale",
             "status": "active",
-            "created": datetime.utcnow().isoformat()
+            "created": datetime.now(timezone.utc).isoformat()
         }
         
         marketplace_ref.child(listing_id).set(listing)
@@ -7918,7 +7936,7 @@ async def add_strategy_slash(interaction: discord.Interaction, symbol: str, budg
             "symbol": symbol_val,
             "budget": budget,
             "type": strategy_val,
-            "created": datetime.utcnow().isoformat(),
+            "created": datetime.now(timezone.utc).isoformat(),
             "active": True
         }
         
@@ -7999,93 +8017,7 @@ async def check_achievements(interaction: discord.Interaction):
 
 # claim_daily_gems command removed - handled by premium economy system
 
-# Add prefix command versions for compatibility
-@bot.command(name="achievements", aliases=["achieve", "badges"])
-async def achievements_prefix(ctx):
-    """Prefix version of achievements command"""
-    try:
-        data = get_user_data(ctx.author.id)
-        user_achievements = data.get('achievements', {})
-        
-        embed = discord.Embed(
-            title="🏆 Your Achievements",
-            description=f"You have earned {len(user_achievements)} achievements!",
-            color=discord.Color.gold()
-        )
-        
-        if user_achievements:
-            embed.add_field(
-                name="📊 Summary",
-                value=f"You've earned {len(user_achievements)} achievements!\nUse `/my_achievements` to see details.",
-                inline=False
-            )
-        else:
-            embed.add_field(
-                name="🚀 Get Started",
-                value="Complete your first investment or reach $10k net worth to earn achievements!\nUse `/check_achievements` to check progress.",
-                inline=False
-            )
-        
-        await ctx.send(embed=embed)
-        
-    except Exception as e:
-        await ctx.send("❌ Error loading achievements!")
-        print(f"Achievements prefix error: {e}")
-
-@bot.command(name="gems")
-async def gems_prefix(ctx):
-    """Prefix version of gems command"""
-    try:
-        data = get_user_data(ctx.author.id)
-        current_gems = data.get('gems', 0)
-        
-        embed = discord.Embed(
-            title="💎 Your Gem Balance",
-            description=f"You have **{current_gems:,}** gems\nUse `/gem_balance` for detailed view.",
-            color=discord.Color.purple()
-        )
-        
-        await ctx.send(embed=embed)
-        
-    except Exception as e:
-        await ctx.send("❌ Error loading gem information!")
-        print(f"Gems prefix error: {e}")
-
-@bot.command(name="daily_gems", aliases=["dgems", "claim_gems"])
-async def daily_gems_prefix(ctx):
-    """Prefix version of daily gems command"""
-    try:
-        data = get_user_data(ctx.author.id)
-        
-        # Check last claim
-        last_claim = data.get('last_gem_claim')
-        now = datetime.utcnow()
-        
-        if last_claim:
-            try:
-                last_claim_time = datetime.fromisoformat(last_claim)
-                time_diff = now - last_claim_time
-                if time_diff.total_seconds() < 86400:
-                    await ctx.send("💎 You already claimed your daily gems! Come back tomorrow.")
-                    return
-            except:
-                pass
-        
-        # Award gems
-        base_gems = 5
-        streak_bonus = min(data.get('streak', 0) // 5, 10)
-        total_gems = base_gems + streak_bonus
-        
-        data.setdefault('gems', 0)
-        data['gems'] += total_gems
-        data['last_gem_claim'] = now.isoformat()
-        update_user_data(ctx.author.id, data)
-        
-        await ctx.send(f"💎 You received **{total_gems}** gems! New balance: {data['gems']:,}")
-        
-    except Exception as e:
-        await ctx.send("❌ Error claiming daily gems!")
-        print(f"Daily gems prefix error: {e}")
+# Prefix command versions removed - handled by feature systems
 
 # ============ ADDITIONAL FEATURES FROM ENHANCED_BOT.PY ============
 
@@ -8240,7 +8172,6 @@ async def serverbank_prefix(ctx):
         print(f"Serverbank prefix error: {e}")
 
 @bot.tree.command(name="serverbank_deposit", description="Deposit money to the server bank")
-@timing_decorator
 @app_commands.describe(amount="Amount to deposit")
 async def serverbank_deposit_slash(interaction: discord.Interaction, amount: str):
     """Deposit to server bank"""
@@ -8330,8 +8261,6 @@ async def serverbank_deposit_prefix(ctx, amount):
         print(f"Serverbank deposit prefix error: {e}")
 
 @bot.tree.command(name="serverbank_withdraw", description="[Admin] Withdraw money from the server bank")
-@admin_required
-@timing_decorator
 @app_commands.describe(amount="Amount to withdraw")
 async def serverbank_withdraw_slash(interaction: discord.Interaction, amount: str):
     """Admin command to withdraw from server bank"""
@@ -8972,7 +8901,7 @@ async def claim_free_box(interaction: discord.Interaction):
     """Claim free lootboxes based on achievements and streaks"""
     try:
         data = get_user_data(interaction.user.id)
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         
         # Initialize free box tracking
         free_boxes = data.setdefault('free_boxes', {
@@ -9790,12 +9719,12 @@ async def process_dividends():
                     last_dividend = dividend_tracker.get(symbol, {}).get('last_dividend')
                     
                     if not last_dividend:
-                        dividend_tracker.setdefault(symbol, {})['last_dividend'] = datetime.utcnow().isoformat()
+                        dividend_tracker.setdefault(symbol, {})['last_dividend'] = datetime.now(timezone.utc).isoformat()
                         continue
                     
                     try:
                         last_time = datetime.fromisoformat(last_dividend)
-                        now = datetime.utcnow()
+                        now = datetime.now(timezone.utc)
                         
                         if (now - last_time).days >= 7:  # Weekly dividends
                             dividend_amount = shares * dividend_stocks[symbol] * 100

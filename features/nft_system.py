@@ -438,7 +438,7 @@ class NFTMarketplace:
                 'seller_id': user_id,
                 'price': price,
                 'currency': currency,
-                'created_at': datetime.utcnow().isoformat(),
+                'created_at': datetime.now(timezone.utc).isoformat(),
                 'status': 'active'
             }
             
@@ -457,7 +457,7 @@ class NFTMarketplace:
                 return False
             
             auction_id = self.nft_system.generate_nft_id()
-            end_time = datetime.utcnow() + timedelta(hours=duration_hours)
+            end_time = datetime.now(timezone.utc) + timedelta(hours=duration_hours)
             
             self.nft_system.marketplace_data['auctions'][auction_id] = {
                 'id': auction_id,
@@ -466,7 +466,7 @@ class NFTMarketplace:
                 'starting_price': starting_price,
                 'current_bid': starting_price,
                 'highest_bidder': None,
-                'created_at': datetime.utcnow().isoformat(),
+                'created_at': datetime.now(timezone.utc).isoformat(),
                 'end_time': end_time.isoformat(),
                 'status': 'active',
                 'bids': []
@@ -491,7 +491,7 @@ class NFTMarketplace:
             if auction['status'] != 'active':
                 return False, "Auction is not active"
             
-            if datetime.utcnow() > datetime.fromisoformat(auction['end_time']):
+            if datetime.now(timezone.utc) > datetime.fromisoformat(auction['end_time']):
                 auction['status'] = 'expired'
                 self.nft_system.save_marketplace_data()
                 return False, "Auction has ended"
@@ -506,7 +506,7 @@ class NFTMarketplace:
             auction['bids'].append({
                 'bidder_id': bidder_id,
                 'amount': bid_amount,
-                'timestamp': datetime.utcnow().isoformat()
+                'timestamp': datetime.now(timezone.utc).isoformat()
             })
             
             self.nft_system.save_marketplace_data()
@@ -843,3 +843,4 @@ def setup_nft_system(bot, get_user_data_func, update_user_data_func, db_ref):
         'fusion_system': fusion_system,
         'marketplace': marketplace
     }
+

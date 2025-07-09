@@ -8,7 +8,7 @@ from discord.ext import commands, tasks
 from discord import app_commands, ui
 import random
 import asyncio
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional
 import json
 import os
@@ -402,7 +402,7 @@ class LotterySystem:
         lottery_data['entries'].append({
             'user_id': user_id,
             'amount': amount,
-            'timestamp': datetime.utcnow().isoformat()
+            'timestamp': datetime.now(timezone.utc).isoformat()
         })
         self.save_lottery_data(lottery_data)
         
@@ -442,7 +442,7 @@ class LotterySystem:
         lottery_data['winner_history'].append({
             'user_id': winner['user_id'],
             'amount_won': pot,
-            'timestamp': datetime.utcnow().isoformat(),
+            'timestamp': datetime.now(timezone.utc).isoformat(),
             'entries': len(lottery_data['entries'])
         })
         
@@ -453,7 +453,7 @@ class LotterySystem:
         # Reset lottery
         lottery_data['current_pot'] = 0
         lottery_data['entries'] = []
-        lottery_data['last_draw'] = datetime.utcnow().isoformat()
+        lottery_data['last_draw'] = datetime.now(timezone.utc).isoformat()
         
         self.save_lottery_data(lottery_data)
         
@@ -1134,3 +1134,4 @@ def create_blackjack_embed(game: BlackjackGame) -> discord.Embed:
             )
     
     return embed
+

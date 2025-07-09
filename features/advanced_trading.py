@@ -666,3 +666,4 @@ def setup_advanced_trading(bot, get_user_data_func, update_user_data_func, db_re
         'moderation_system': moderation_system,
         'config_system': config_system
     }
+
