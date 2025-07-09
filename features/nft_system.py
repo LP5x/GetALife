@@ -8,7 +8,7 @@ from discord.ext import commands, tasks
 from discord import app_commands, ui
 import json
 import os
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional, Tuple
 import random
 import asyncio
@@ -388,6 +388,7 @@ class FusionSystem:
             ]
         
         # Create new NFT based on recipe
+        result_nft = None
         if recipe_type == 'rarity_upgrade':
             # Upgrade to next rarity
             current_rarity = NFTRarity[nfts[0]['rarity']]

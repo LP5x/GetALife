@@ -873,7 +873,10 @@ def setup_clan_battles(bot, clan_system):
                     date_str = 'Unknown'
                 
                 battle_text.append(
-                    f"**vs {opponent}** ({date_str})\\n"\n                    f"{format_info.get('emoji', '⚔️')} {format_info.get('name', 'Unknown')} | {result}\\n"\n                    f"Score: {user_score:,} - {opponent_score:,}"\n                )
+                    f"**vs {opponent}** ({date_str})\n"
+                    f"{format_info.get('emoji', '⚔️')} {format_info.get('name', 'Unknown')} | {result}\n"
+                    f"Score: {user_score:,} - {opponent_score:,}"
+                )
             
             if battle_text:
                 embed.add_field(

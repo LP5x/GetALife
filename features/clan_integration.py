@@ -32,7 +32,7 @@ def setup_complete_clan_system(bot, get_user_data_func, update_user_data_func, d
     battles_system = setup_clan_battles(bot, clan_system)
     
     # Setup clan quests
-    quests_system = setup_clan_quests(bot, clan_system)
+    quests_system = setup_clan_quests(bot, clan_system, get_user_data_func, update_user_data_func, db_ref)
     
     # Setup clan channels
     channels_system = setup_clan_channels(bot, clan_system)

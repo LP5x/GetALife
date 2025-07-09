@@ -5,6 +5,9 @@
 **Owner:** LP5x  
 **Lead Developer:** Itz-Affan
 
+![Python Version](https://img.shields.io/badge/python-3.9+-blue.svg)
+![License](https://img.shields.io/badge/license-MIT-green.svg)
+![Status](https://img.shields.io/badge/status-active-brightgreen.svg)
 ![Bot Status](https://img.shields.io/badge/Status-Active-brightgreen)
 ![Version](https://img.shields.io/badge/Version-3.1-blue)
 ![Commands](https://img.shields.io/badge/Commands-100+-orange)
@@ -19,6 +22,17 @@
 ![Text](https://img.shields.io/badge/Text-0.0%25-yellow)
 
 **Total Lines of Code:** 21,962
+
+## 🚀 Quick Start
+
+| Action | Command | Description |
+|--------|---------|-------------|
+| Claim Salary | `!salary` or `/salary` | Start earning |
+| View Balance | `!balance` | Dashboard overview |
+| Invest in Stocks | `!invest AAPL 1000` | Manual stock trade |
+| Play Slots | `!slots 100` | Try casino |
+| Mint NFT | `!mint` | Get a digital asset |
+| Join Clan | `!clan_create` | Team up with others |
 
 ## 🌟 Overview
 
@@ -90,123 +104,6 @@ GetAlife Bot is a comprehensive financial simulation bot that transforms your Di
 - **Batch Processing** - Optimized bulk operations
 - **Database Optimization** - Efficient data storage and retrieval
 
----
-
-## 📋 Complete Command List
-
-### 💵 Core Commands
-| Command | Aliases | Description |
-|---------|---------|-------------|
-| `!salary` | `!sal` | Claim your daily salary (12h cooldown) |
-| `!balance` | `!bal` | View your complete financial dashboard |
-| `!analytics` | `!stats`, `!performance` | Advanced performance analytics |
-| `!help` | - | Interactive help menu with pagination |
-| `!leaderboard` | `!ldb` | Global net worth rankings |
-| `!serverleaderboard` | `!sldb` | Server-specific rankings |
-
-### 🏦 Banking Commands
-| Command | Aliases | Description |
-|---------|---------|-------------|
-| `!deposit_bank` | `!dbk` | Deposit money to bank (1% daily interest) |
-| `!withdraw_bank` | `!wbk` | Withdraw money from bank |
-| `!deposit_fd` | `!dfd` | Create fixed deposit (5-10% daily interest) |
-| `!withdraw_fd` | `!wfd` | Withdraw specific FD investment |
-| `!fd_status` | `!fds` | Check detailed FD status |
-
-### 📊 Stock Trading Commands
-| Command | Aliases | Description |
-|---------|---------|-------------|
-| `!stock` | - | Get current stock price |
-| `!invest` | `!inv` | Invest in stocks with real-time prices |
-| `!sell` | - | Sell stocks (shares, $amount, or all) |
-| `!portfolio` | `!pf` | View detailed portfolio |
-| `!sales_history` | `!sold`, `!sales` | View stock sales history |
-| `!track_stock` | - | Track stock prices in channel |
-
-### 🤖 Automated Trading Commands
-| Command | Aliases | Description |
-|---------|---------|-------------|
-| `!auto_trading` | `!autotrade` | Access automation system |
-| `!add_strategy` | `!addstrat` | Add AI trading strategy |
-| `!toggle_trading` | `!toggletrade` | Enable/disable automation |
-| `!set_risk` | `!setrisk` | Configure risk management |
-| `!copy_trade` | - | Copy another user's strategies |
-
-### 🎰 Casino Commands
-| Command | Aliases | Description |
-|---------|---------|-------------|
-| `!casino` | `!gambling`, `!games` | Access casino lobby |
-| `!slots` | `!slot` | Play slot machine (min $10) |
-| `!dice` | `!diceroll` | Dice prediction game (min $5) |
-| `!roulette` | `!roul` | Roulette wheel (min $10) |
-| `!gambling_stats` | `!gamblestats` | View casino statistics |
-
-### 🖼️ NFT Commands
-| Command | Aliases | Description |
-|---------|---------|-------------|
-| `!nft_collection` | `!nfts`, `!collection` | View your NFT collection |
-| `!nft_mint` | `!mint` | Mint random NFT ($1,000) |
-| `!nft_marketplace` | `!marketplace` | Browse NFT marketplace |
-| `!nft_sell` | - | List NFT for sale |
-
-### 🏰 Clan Commands
-| Command | Aliases | Description |
-|---------|---------|-------------|
-| `!clan_create` | `!cc` | Create a new clan |
-| `!clan_info` | `!ci`, `!clan` | View clan information |
-| `!clan_invite` | `!cinv` | Invite user to clan |
-| `!clan_leave` | `!cl` | Leave current clan |
-| `!clan_members` | `!cm` | View all clan members |
-| `!clan_level` | `!clv` | View clan level and perks |
-| `!clan_deposit` | `!cd` | Deposit money to clan bank |
-| `!clan_withdraw` | `!cw` | Withdraw from clan bank |
-| `!clan_kick` | `!ck` | Kick member (officers+) |
-| `!clan_promote` | `!cp` | Promote to officer (leader only) |
-| `!clan_demote` | `!cdm` | Demote to member (leader only) |
-| `!clan_list` | - | Browse all public clans |
-| `!clan_leaderboard` | `!clb` | View clan rankings |
-| `!clan_quests` | - | View active clan missions |
-| `!clan_rewards` | - | View active clan bonuses |
-| `!clan_log` | - | View clan audit log |
-| `!clan_toggle_public` | - | Toggle public visibility |
-
-### 🎁 Rewards & Shop Commands
-| Command | Aliases | Description |
-|---------|---------|-------------|
-| `!gems` | - | Check gem balance and history |
-| `!daily_gems` | `!dgems` | Claim daily gem bonus |
-| `!shop` | `!store` | Interactive lootbox shop |
-| `!open_box` | `!openbox` | Open lootboxes |
-| `!claim_free_box` | `!freebox` | Claim free milestone boxes |
-| `!check_lootboxes` | `!lootboxes` | View lootbox statistics |
-| `!lootbox_info` | `!boxinfo` | View lootbox guide |
-
-### 🏆 Achievement Commands
-| Command | Aliases | Description |
-|---------|---------|-------------|
-| `!achievements` | `!achieve` | View your achievements |
-| `!my_achievements` | `!myach` | Detailed achievement progress |
-| `!achievement_info` | `!achinfo` | Get achievement details |
-
-### 💼 Career Commands
-| Command | Aliases | Description |
-|---------|---------|-------------|
-| `!choose_career` | `!career` | Choose career path |
-| `!career_info` | - | View career benefits |
-
-### 🏛️ Server Commands
-| Command | Aliases | Description |
-|---------|---------|-------------|
-| `!serverbank` | `!sb` | View server bank balance |
-| `!serverbank_deposit` | `!sbd` | Contribute to server bank |
-
-### 🛠️ Admin Commands
-| Command | Aliases | Description |
-|---------|---------|-------------|
-| `!give_money` | - | Give money to user (Admin only) |
-| `!give_stock` | - | Give stock to user (Admin only) |
-| `!serverbank_withdraw` | `!sbw` | Withdraw from server bank (Admin only) |
-| `!serverbank_pay` | `!sbp` | Pay user from server bank (Admin only) |
 
 ---
 
@@ -232,41 +129,6 @@ GetAlife Bot is a comprehensive financial simulation bot that transforms your Di
 - **FD 30-59 days** - 7% daily interest
 - **FD 60+ days** - 10% daily interest
 
----
-
-## 🏰 Clan System Deep Dive
-
-### 🎯 Clan Levels & Perks
-| Level | Max Members | Perks |
-|-------|-------------|-------|
-| 1 | 10 | Basic clan features |
-| 2 | 15 | +10% daily salary bonus |
-| 3 | 20 | +20% reduced cooldowns |
-| 4 | 25 | +5% stock profit bonus |
-| 5 | 30 | Daily passive income |
-| 6 | 40 | +50% gem rewards |
-| 7 | 50 | +20% battle advantage |
-| 8 | 60 | +25% mission progress |
-| 9 | 75 | Elite clan features |
-| 10 | 100 | Legendary clan status |
-
-### 🎪 Clan Events
-- **Trader War** - Highest stock profits
-- **Casino King** - Best gambling performance
-- **NFT Flippers** - Most NFT trades
-- **Gem Collectors** - Daily gem claims
-- **Salary Farmers** - Most salaries claimed
-
-### 🎯 Clan Quests
-- **Wealth Accumulation** - Reach $10M total balance
-- **NFT Minting** - Mint 50 NFTs collectively
-- **Trading Volume** - Complete 500 stock trades
-
-### 🏆 Clan Rewards
-- **1.2x Salary Bonus** - Extra salary for all members
-- **+10% Gem Chance** - Better gem drop rates
-- **Daily Lootbox** - Free good-tier boxes daily
-- **Battle Advantages** - Enhanced clan vs clan combat
 
 ---
 
@@ -291,6 +153,24 @@ GetAlife Bot is a comprehensive financial simulation bot that transforms your Di
 5. **Start Trading** - Use `!invest AAPL 1000` to begin stock trading
 6. **Try Your Luck** - Use `!slots 100` for casino games
 7. **Mint an NFT** - Use `!mint` to create digital assets
+
+## 📚 Documentation
+
+📄 [Full Command List](./docs/commands.md)  
+📄 [Trading System](./docs/trading-system.md)  
+🏰 [Clan System Deep Dive](./docs/clan-system.md)  
+🏢 [Technical Architecture](./docs/architecture.md)  
+❓ [FAQ](./docs/faq.md)
+
+## 🔮 Roadmap
+
+- [x] Slash command migration
+- [x] Real-time stock tracking
+- [x] Advanced clan system
+- [x] NFT marketplace
+- [ ] Clan auction system (planned)
+- [ ] Cross-server leaderboard (planned)
+- [ ] Web dashboard (future)
 
 ---
 
@@ -421,3 +301,7 @@ GetAlife Bot is a comprehensive financial simulation bot that transforms your Di
 ---
 
 *GetAlife Bot - Where Virtual Wealth Meets Real Strategy! 💰*
+
+---
+
+© 2025 LP5x & Itz-Affan — Released under the [MIT License](./LICENSE)
