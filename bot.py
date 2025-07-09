@@ -2356,47 +2356,23 @@ if setup_nft_system:
         print(f"❌ Failed to initialize NFT system: {e}")
 
 # Initialize individual clan features
-if setup_clan_achievements:
-    try:
-        setup_clan_achievements(bot, get_user_data, update_user_data, db)
-        print("✅ Clan achievements initialized successfully")
-    except Exception as e:
-        print(f"❌ Failed to initialize clan achievements: {e}")
+# Note: These features expect (bot, clan_system) but we need to pass the clan_system instance
+# For now, we'll skip these as they need proper clan system integration
+print("⚠️ Individual clan features initialization skipped (need clan_system instance)")
 
-if setup_clan_channels:
-    try:
-        setup_clan_channels(bot, get_user_data, update_user_data, db)
-        print("✅ Clan channels initialized successfully")
-    except Exception as e:
-        print(f"❌ Failed to initialize clan channels: {e}")
-
-if setup_clan_events:
-    try:
-        setup_clan_events(bot, get_user_data, update_user_data, db)
-        print("✅ Clan events initialized successfully")
-    except Exception as e:
-        print(f"❌ Failed to initialize clan events: {e}")
-
-if setup_clan_quests:
-    try:
-        setup_clan_quests(bot, get_user_data, update_user_data, db)
-        print("✅ Clan quests initialized successfully")
-    except Exception as e:
-        print(f"❌ Failed to initialize clan quests: {e}")
-
-if setup_clan_rewards:
-    try:
-        setup_clan_rewards(bot, get_user_data, update_user_data, db)
-        print("✅ Clan rewards initialized successfully")
-    except Exception as e:
-        print(f"❌ Failed to initialize clan rewards: {e}")
-
-if setup_clan_upgrades:
-    try:
-        setup_clan_upgrades(bot, get_user_data, update_user_data, db)
-        print("✅ Clan upgrades initialized successfully")
-    except Exception as e:
-        print(f"❌ Failed to initialize clan upgrades: {e}")
+# TODO: Properly integrate these features with the clan system
+# if setup_clan_achievements and clan_system:
+#     setup_clan_achievements(bot, clan_system)
+# if setup_clan_channels and clan_system:
+#     setup_clan_channels(bot, clan_system)
+# if setup_clan_events and clan_system:
+#     setup_clan_events(bot, clan_system)
+# if setup_clan_quests and clan_system:
+#     setup_clan_quests(bot, clan_system)
+# if setup_clan_rewards and clan_system:
+#     setup_clan_rewards(bot, clan_system)
+# if setup_clan_upgrades and clan_system:
+#     setup_clan_upgrades(bot, clan_system)
 
 # ==================== JOBS/CAREERS SYSTEM ====================
 
@@ -7541,10 +7517,7 @@ async def analytics_slash(interaction: discord.Interaction):
     view = AnalyticsView(interaction.user.id)
     await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
-@bot.tree.command(name="nft_collection", description="View and manage your NFT collection")
-async def nft_collection_slash(interaction: discord.Interaction):
-    """Slash command to view NFT collection"""
-    await show_nft_collection(interaction, interaction.user.id)
+# nft_collection command removed - handled by NFT system feature
 
 @bot.tree.command(name="nft_mint", description="Mint a random NFT for $1,000")
 async def nft_mint_slash(interaction: discord.Interaction):
@@ -8022,145 +7995,9 @@ async def check_achievements(interaction: discord.Interaction):
         await interaction.response.send_message("❌ Error checking achievements!", ephemeral=True)
         print(f"Check achievements error: {e}")
 
-@bot.tree.command(name="gem_balance", description="Check your gem balance and recent history")
-async def gem_balance(interaction: discord.Interaction):
-    """Display gem balance"""
-    try:
-        data = get_user_data(interaction.user.id)
-        current_gems = data.get('gems', 0)
-        gem_history = data.get('gem_history', [])
-        
-        embed = discord.Embed(
-            title="💎 Your Gem Balance",
-            description=f"You have **{current_gems:,}** gems",
-            color=discord.Color.purple()
-        )
-        
-        # Recent transactions
-        if gem_history:
-            recent_transactions = gem_history[-5:]  # Last 5
-            transaction_text = []
-            
-            for transaction in recent_transactions:
-                amount = transaction['amount']
-                source = transaction['source']
-                try:
-                    timestamp = datetime.fromisoformat(transaction['timestamp'])
-                    time_str = timestamp.strftime("%m/%d %H:%M")
-                except:
-                    time_str = "Unknown"
-                
-                emoji = "💚" if amount > 0 else "❤️"
-                transaction_text.append(f"{emoji} {amount:+,} from {source} ({time_str})")
-            
-            embed.add_field(
-                name="📋 Recent Activity",
-                value="\n".join(transaction_text) if transaction_text else "No recent activity",
-                inline=False
-            )
-        
-        # Gem earning opportunities
-        embed.add_field(
-            name="💡 How to Earn Gems",
-            value=(
-                "🗓️ Daily login bonus: 5 gems\n"
-                "🏆 Complete achievements: 10-500 gems\n"
-                "🔥 Salary streak bonuses: 2 gems per streak\n"
-                "🎯 Complete daily challenges: 5-25 gems\n"
-                "🎁 Special events and admin drops"
-            ),
-            inline=False
-        )
-        
-        await interaction.response.send_message(embed=embed, ephemeral=True)
-        
-    except Exception as e:
-        await interaction.response.send_message("❌ Error loading gem information!", ephemeral=True)
-        print(f"Gem balance error: {e}")
+# gem_balance command removed - handled by premium economy system
 
-@bot.tree.command(name="claim_daily_gems", description="Claim your daily gem bonus")
-async def claim_daily_gems(interaction: discord.Interaction):
-    """Claim daily gem bonus"""
-    try:
-        data = get_user_data(interaction.user.id)
-        
-        # Check last claim time
-        last_claim = data.get('last_gem_claim')
-        now = datetime.utcnow()
-        
-        if last_claim:
-            try:
-                last_claim_time = datetime.fromisoformat(last_claim)
-                time_diff = now - last_claim_time
-                
-                if time_diff.total_seconds() < 86400:  # 24 hours
-                    remaining = timedelta(seconds=86400) - time_diff
-                    hours = int(remaining.total_seconds() // 3600)
-                    minutes = int((remaining.total_seconds() % 3600) // 60)
-                    
-                    await interaction.response.send_message(
-                        f"💎 You already claimed your daily gems! Come back in {hours}h {minutes}m",
-                        ephemeral=True
-                    )
-                    return
-            except:
-                pass  # If parsing fails, allow claim
-        
-        # Award gems
-        base_gems = 5
-        streak_bonus = min(data.get('streak', 0) // 5, 10)  # Bonus gem per 5 streak days, max 10
-        total_gems = base_gems + streak_bonus
-        
-        data.setdefault('gems', 0)
-        data['gems'] += total_gems
-        
-        # Track gem history
-        gem_history = data.setdefault('gem_history', [])
-        gem_history.append({
-            'amount': total_gems,
-            'source': 'daily_login',
-            'timestamp': now.isoformat(),
-            'balance_after': data['gems']
-        })
-        
-        if len(gem_history) > 50:
-            data['gem_history'] = gem_history[-50:]
-        
-        data['last_gem_claim'] = now.isoformat()
-        
-        # Update clan quest progress for gem collection
-        try:
-            clan_id, clan_data = clan_system.get_user_clan(interaction.user.id)
-            if clan_id and hasattr(clan_system, 'quests_system'):
-                clan_system.quests_system.update_quest_progress(clan_id, "gems", total_gems)
-        except:
-            pass
-        
-        update_user_data(interaction.user.id, data)
-        
-        embed = discord.Embed(
-            title="💎 Daily Gems Claimed!",
-            description=f"You received **{total_gems}** gems",
-            color=discord.Color.purple()
-        )
-        
-        embed.add_field(
-            name="💰 Breakdown",
-            value=f"Base reward: {base_gems} gems\nStreak bonus: {streak_bonus} gems",
-            inline=True
-        )
-        
-        embed.add_field(
-            name="💎 New Balance",
-            value=f"{data['gems']:,} gems",
-            inline=True
-        )
-        
-        await interaction.response.send_message(embed=embed)
-        
-    except Exception as e:
-        await interaction.response.send_message("❌ Error claiming daily gems!", ephemeral=True)
-        print(f"Daily gems error: {e}")
+# claim_daily_gems command removed - handled by premium economy system
 
 # Add prefix command versions for compatibility
 @bot.command(name="achievements", aliases=["achieve", "badges"])
