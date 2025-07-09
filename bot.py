@@ -23,17 +23,47 @@ FINNHUB_API_KEY = os.getenv("FINNHUB_API_KEY")
 import firebase_admin
 from firebase_admin import credentials, db
 
+# Import optimized utilities
+try:
+    from utils.helpers import (
+        parse_amount, timing_decorator, admin_required, create_embed, 
+        rate_limit, error_handler, format_currency, cache
+    )
+    from config.constants import (
+        FIREBASE_DATABASE_URL, ADMIN_IDS, COLORS, FINNHUB_BASE_URL,
+        RATE_LIMIT_COMMANDS, LOOTBOX_TIERS
+    )
+except ImportError as e:
+    print(f"Warning: Could not import optimized utilities: {e}")
+    # Fallback to original constants
+    ADMIN_IDS = ["727786733500104715", "767963902649958400"]
+    FIREBASE_DATABASE_URL = "https://getalife-discord-default-rtdb.asia-southeast1.firebasedatabase.app"
+    FINNHUB_BASE_URL = "https://finnhub.io/api/v1"
+
 # Initialize Firebase only if not already initialized
 cred = credentials.Certificate("firebaseshit.json")
 if not firebase_admin._apps:
     firebase_admin.initialize_app(cred, {
-        "databaseURL": "https://getalife-discord-default-rtdb.asia-southeast1.firebasedatabase.app"
+        "databaseURL": FIREBASE_DATABASE_URL
     })
+
+# Database connection caching
+from functools import lru_cache
+
+@lru_cache(maxsize=1)
+def get_db_reference():
+    """Get cached database reference"""
+    return db
 
 intents = discord.Intents.default()
 intents.message_content = True
-intents.members = True  # Enable member intent for serverleaderboard
+intents.members = True
 bot = commands.Bot(command_prefix='!', intents=intents, help_command=None)
+
+# Integration with enhanced command handler and monitoring
+from utils.command_handler import get_command_handler
+from utils.performance import start_performance_monitoring
+command_handler = get_command_handler(bot)
 
 # Import and setup clan system
 try:
@@ -43,12 +73,53 @@ except ImportError as e:
     print(f"❌ Failed to import clan system: {e}")
     setup_clan_system = None
 
+# Import additional features
+try:
+    from features.stock_news import setup_stock_news_commands
+    print("✅ Stock news system imported successfully")
+except ImportError as e:
+    print(f"❌ Failed to import stock news system: {e}")
+    setup_stock_news_commands = None
+
+try:
+    from features.enhanced_games import setup_enhanced_games
+    print("✅ Enhanced games system imported successfully")
+except ImportError as e:
+    print(f"❌ Failed to import enhanced games: {e}")
+    setup_enhanced_games = None
+
+try:
+    from features.premium_economy import setup_premium_economy
+    print("✅ Premium economy system imported successfully")
+except ImportError as e:
+    print(f"❌ Failed to import premium economy: {e}")
+    setup_premium_economy = None
+
+try:
+    from features.advanced_trading import setup_advanced_trading
+    print("✅ Advanced trading system imported successfully")
+except ImportError as e:
+    print(f"❌ Failed to import advanced trading: {e}")
+    setup_advanced_trading = None
+
+try:
+    from features.community_features import setup_community_features
+    print("✅ Community features system imported successfully")
+except ImportError as e:
+    print(f"❌ Failed to import community features: {e}")
+    setup_community_features = None
+
 
 # --- ADMIN SLASH COMMANDS ---
 # Simple admin check function using only user IDs
 
 def is_admin(interaction: discord.Interaction):
     return str(interaction.user.id) in ADMIN_IDS
+
+# Use fallback if admin_required decorator is not available
+if 'admin_required' not in globals():
+    def admin_required(func):
+        return func
 
 # Utility function to parse amounts with k, m, b, t suffixes
 def parse_amount(amount_str):
@@ -301,8 +372,13 @@ async def give_stock_slash(interaction: discord.Interaction, user: discord.User,
         await interaction.response.send_message(f"Invalid amount format! Use numbers or k/m/b/t suffixes (e.g., 5k, 2.5m)", ephemeral=True)
         return
         
-    symbol = symbol.upper()
-    # Try to get Member object for mention formatting, fallback to User
+symbol = symbol.upper()
+# Try to get Member object for mention formatting, fallback to User
+
+# Ensure symbol is valid stock symbol
+if not symbol.isalpha() or len(symbol) > 5:
+    await interaction.response.send_message("❌ Invalid stock symbol format.", ephemeral=True)
+    return
     member = None
     if interaction.guild:
         member = interaction.guild.get_member(user.id)
@@ -690,7 +766,11 @@ class HelpView(ui.View):
                     "📱 **Slash Commands** - All commands as `/command`\n"
                     "🔄 **Interactive UI** - Buttons, modals, and live updates\n"
                     "🏆 **Achievement System** - Unlock achievements and earn rewards\n"
-                    "🏦 **Server Banking** - Community funds with admin controls"
+                    "🏦 **Server Banking** - Community funds with admin controls\n"
+                    "⚡ **Performance Monitoring** - Real-time bot performance tracking\n"
+                    "🗄️ **Smart Caching** - Faster responses with intelligent caching\n"
+                    "🛡️ **Rate Limiting** - Advanced spam protection\n"
+                    "📊 **Analytics** - Command usage and error tracking"
                 ),
                 inline=False
             )
@@ -878,7 +958,9 @@ class HelpView(ui.View):
                         "`!give_stock <user> <symbol> <amount>` - Give stock investment to user\n"
                         "`/give_money` - Slash version of give money\n"
                         "`/give_stock` - Slash version of give stock\n"
-                        "`/stock_split <symbol> <ratio>` - Trigger a stock split"
+                        "`/stock_split <symbol> <ratio>` - Trigger a stock split\n"
+                        "`/bot_performance` - View bot performance metrics\n"
+                        "`/clear_cache` - Clear bot cache for optimization"
                     ),
                     inline=False
                 ).add_field(
@@ -2085,6 +2167,46 @@ if setup_clan_system:
         clan_system = None
 else:
     print("❌ Clan system not available - skipping initialization")
+
+# Initialize stock news system
+if setup_stock_news_commands:
+    try:
+        setup_stock_news_commands(bot)
+        print("✅ Stock news system initialized successfully")
+    except Exception as e:
+        print(f"❌ Failed to initialize stock news system: {e}")
+
+# Initialize enhanced games system
+if setup_enhanced_games:
+    try:
+        setup_enhanced_games(bot, get_user_data, update_user_data)
+        print("✅ Enhanced games system initialized successfully")
+    except Exception as e:
+        print(f"❌ Failed to initialize enhanced games system: {e}")
+
+# Initialize premium economy
+if setup_premium_economy:
+    try:
+        setup_premium_economy(bot, get_user_data, update_user_data, db)
+        print("✅ Premium economy system initialized successfully")
+    except Exception as e:
+        print(f"❌ Failed to initialize premium economy system: {e}")
+
+# Initialize advanced trading
+if setup_advanced_trading:
+    try:
+        setup_advanced_trading(bot, get_user_data, update_user_data, db)
+        print("✅ Advanced trading system initialized successfully")
+    except Exception as e:
+        print(f"❌ Failed to initialize advanced trading system: {e}")
+
+# Initialize community features
+if setup_community_features:
+    try:
+        setup_community_features(bot, get_user_data, update_user_data, db)
+        print("✅ Community features system initialized successfully")
+    except Exception as e:
+        print(f"❌ Failed to initialize community features system: {e}")
 
 # ==================== JOBS/CAREERS SYSTEM ====================
 
@@ -8273,6 +8395,7 @@ async def serverbank_prefix(ctx):
         print(f"Serverbank prefix error: {e}")
 
 @bot.tree.command(name="serverbank_deposit", description="Deposit money to the server bank")
+@timing_decorator
 @app_commands.describe(amount="Amount to deposit")
 async def serverbank_deposit_slash(interaction: discord.Interaction, amount: str):
     """Deposit to server bank"""
@@ -8362,6 +8485,8 @@ async def serverbank_deposit_prefix(ctx, amount):
         print(f"Serverbank deposit prefix error: {e}")
 
 @bot.tree.command(name="serverbank_withdraw", description="[Admin] Withdraw money from the server bank")
+@admin_required
+@timing_decorator
 @app_commands.describe(amount="Amount to withdraw")
 async def serverbank_withdraw_slash(interaction: discord.Interaction, amount: str):
     """Admin command to withdraw from server bank"""
@@ -10226,6 +10351,13 @@ async def on_ready():
             print(f"❌ Global sync failed: {e}")
             import traceback
             traceback.print_exc()
+        
+        # Start performance monitoring
+        try:
+            asyncio.create_task(start_performance_monitoring())
+            print("✅ Performance monitoring started")
+        except Exception as e:
+            print(f"❌ Failed to start performance monitoring: {e}")
         
         # Start background tasks
         try:
