@@ -139,6 +139,27 @@ def create_embed(title: str, description: str = "", color: int = None):
         color = COLORS['INFO']
     return discord.Embed(title=title, description=description, color=color)
 
+def timing_decorator(func):
+    """Simple timing decorator for functions"""
+    import functools
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        start_time = time.time()
+        result = func(*args, **kwargs)
+        end_time = time.time()
+        print(f"{func.__name__} took {end_time - start_time:.4f} seconds")
+        return result
+    return wrapper
+
+async def start_performance_monitoring():
+    """Simple performance monitoring placeholder"""
+    while True:
+        try:
+            await asyncio.sleep(60)  # Check every minute
+        except Exception as e:
+            print(f"Performance monitoring error: {e}")
+            await asyncio.sleep(60)
+
 # Import and setup clan system
 try:
     from features.clan_system import setup_clan_system
@@ -182,6 +203,34 @@ try:
 except ImportError as e:
     print(f"❌ Failed to import community features: {e}")
     setup_community_features = None
+
+try:
+    from features.nft_system import setup_nft_system
+    print("✅ NFT system imported successfully")
+except ImportError as e:
+    print(f"❌ Failed to import NFT system: {e}")
+    setup_nft_system = None
+
+# Import individual clan features
+try:
+    from features.clan_achievements import setup_clan_achievements
+    # from features.clan_battles import setup_clan_battles  # Still has syntax issues
+    from features.clan_channels import setup_clan_channels
+    from features.clan_events import setup_clan_events
+    from features.clan_quests import setup_clan_quests
+    from features.clan_rewards import setup_clan_rewards
+    from features.clan_upgrades import setup_clan_upgrades
+    print("✅ Individual clan features imported successfully (clan_battles still disabled)")
+    setup_clan_battles = None  # Still disabled
+except ImportError as e:
+    print(f"❌ Failed to import individual clan features: {e}")
+    setup_clan_achievements = None
+    setup_clan_battles = None
+    setup_clan_channels = None
+    setup_clan_events = None
+    setup_clan_quests = None
+    setup_clan_rewards = None
+    setup_clan_upgrades = None
 
 
 # --- ADMIN SLASH COMMANDS ---
@@ -446,13 +495,14 @@ async def give_stock_slash(interaction: discord.Interaction, user: discord.User,
         await interaction.response.send_message(f"Invalid amount format! Use numbers or k/m/b/t suffixes (e.g., 5k, 2.5m)", ephemeral=True)
         return
         
-symbol = symbol.upper()
-# Try to get Member object for mention formatting, fallback to User
-
-# Ensure symbol is valid stock symbol
-if not symbol.isalpha() or len(symbol) > 5:
-    await interaction.response.send_message("❌ Invalid stock symbol format.", ephemeral=True)
-    return
+    symbol = symbol.upper()
+    
+    # Ensure symbol is valid stock symbol
+    if not symbol.isalpha() or len(symbol) > 5:
+        await interaction.response.send_message("❌ Invalid stock symbol format.", ephemeral=True)
+        return
+        
+    # Try to get Member object for mention formatting, fallback to User
     member = None
     if interaction.guild:
         member = interaction.guild.get_member(user.id)
@@ -2261,6 +2311,8 @@ if setup_enhanced_games:
 # Initialize premium economy
 if setup_premium_economy:
     try:
+        # Make sure os is available for premium economy
+        import os
         setup_premium_economy(bot, get_user_data, update_user_data, db)
         print("✅ Premium economy system initialized successfully")
     except Exception as e:
@@ -2269,7 +2321,7 @@ if setup_premium_economy:
 # Initialize advanced trading
 if setup_advanced_trading:
     try:
-        setup_advanced_trading(bot, get_user_data, update_user_data, db)
+        setup_advanced_trading(bot, get_user_data, update_user_data, db, FINNHUB_API_KEY)
         print("✅ Advanced trading system initialized successfully")
     except Exception as e:
         print(f"❌ Failed to initialize advanced trading system: {e}")
@@ -2277,10 +2329,74 @@ if setup_advanced_trading:
 # Initialize community features
 if setup_community_features:
     try:
-        setup_community_features(bot, get_user_data, update_user_data, db)
+        # Create a simple stock price function
+        async def get_stock_price(symbol):
+            try:
+                url = f'https://finnhub.io/api/v1/quote?symbol={symbol}&token={FINNHUB_API_KEY}'
+                async with aiohttp.ClientSession() as session:
+                    async with session.get(url) as resp:
+                        if resp.status == 200:
+                            result = await resp.json()
+                            return result.get('c', 0)
+                return 0
+            except:
+                return 0
+        
+        setup_community_features(bot, get_user_data, update_user_data, db, get_stock_price)
         print("✅ Community features system initialized successfully")
     except Exception as e:
         print(f"❌ Failed to initialize community features system: {e}")
+
+# Initialize NFT system
+if setup_nft_system:
+    try:
+        setup_nft_system(bot, get_user_data, update_user_data, db)
+        print("✅ NFT system initialized successfully")
+    except Exception as e:
+        print(f"❌ Failed to initialize NFT system: {e}")
+
+# Initialize individual clan features
+if setup_clan_achievements:
+    try:
+        setup_clan_achievements(bot, get_user_data, update_user_data, db)
+        print("✅ Clan achievements initialized successfully")
+    except Exception as e:
+        print(f"❌ Failed to initialize clan achievements: {e}")
+
+if setup_clan_channels:
+    try:
+        setup_clan_channels(bot, get_user_data, update_user_data, db)
+        print("✅ Clan channels initialized successfully")
+    except Exception as e:
+        print(f"❌ Failed to initialize clan channels: {e}")
+
+if setup_clan_events:
+    try:
+        setup_clan_events(bot, get_user_data, update_user_data, db)
+        print("✅ Clan events initialized successfully")
+    except Exception as e:
+        print(f"❌ Failed to initialize clan events: {e}")
+
+if setup_clan_quests:
+    try:
+        setup_clan_quests(bot, get_user_data, update_user_data, db)
+        print("✅ Clan quests initialized successfully")
+    except Exception as e:
+        print(f"❌ Failed to initialize clan quests: {e}")
+
+if setup_clan_rewards:
+    try:
+        setup_clan_rewards(bot, get_user_data, update_user_data, db)
+        print("✅ Clan rewards initialized successfully")
+    except Exception as e:
+        print(f"❌ Failed to initialize clan rewards: {e}")
+
+if setup_clan_upgrades:
+    try:
+        setup_clan_upgrades(bot, get_user_data, update_user_data, db)
+        print("✅ Clan upgrades initialized successfully")
+    except Exception as e:
+        print(f"❌ Failed to initialize clan upgrades: {e}")
 
 # ==================== JOBS/CAREERS SYSTEM ====================
 
@@ -3771,59 +3887,7 @@ class SellNFTModal(ui.Modal, title='💰 Sell NFT'):
 
 # ============ ADDITIONAL CASINO GAMES ============
 
-# NFT Info Command
-@bot.tree.command(name="nft_info", description="View detailed information about a specific NFT")
-@app_commands.describe(nft_id="NFT ID to view")
-async def nft_info(interaction: discord.Interaction, nft_id: str):
-    """View NFT details"""
-    try:
-        data = get_user_data(interaction.user.id)
-        nfts = data.get('nfts', {})
-        
-        if nft_id not in nfts:
-            await interaction.response.send_message("❌ NFT not found in your collection!", ephemeral=True)
-            return
-        
-        nft = nfts[nft_id]
-        
-        rarity_colors = {
-            'common': discord.Color.light_grey(),
-            'uncommon': discord.Color.green(),
-            'rare': discord.Color.blue(),
-            'epic': discord.Color.purple(),
-            'legendary': discord.Color.gold()
-        }
-        
-        embed = discord.Embed(
-            title=f"🖼️ {nft['name']}",
-            description=nft.get('description', 'A unique digital collectible'),
-            color=rarity_colors.get(nft['rarity'].lower(), discord.Color.default())
-        )
-        
-        embed.add_field(
-            name="📊 Details",
-            value=f"**ID:** `{nft_id}`\n**Rarity:** {nft['rarity'].title()}\n**Value:** ${nft.get('value', 0):,}\n**Collection:** {nft.get('collection', 'Unknown')}",
-            inline=True
-        )
-        
-        if 'minted_time' in nft:
-            try:
-                minted_time = datetime.fromisoformat(nft['minted_time'])
-                embed.add_field(
-                    name="🕒 Minted",
-                    value=minted_time.strftime("%B %d, %Y"),
-                    inline=True
-                )
-            except:
-                pass
-        
-        embed.set_footer(text=f"Owned by {interaction.user.display_name}")
-        
-        await interaction.response.send_message(embed=embed, ephemeral=True)
-        
-    except Exception as e:
-        await interaction.response.send_message("❌ Error viewing NFT info!", ephemeral=True)
-        print(f"NFT info error: {e}")
+# NFT Info Command removed - handled by NFT system feature
 
 # Fixed Stock Split Admin Command
 @bot.tree.command(name="stock_split", description="[Admin] Trigger a stock split")

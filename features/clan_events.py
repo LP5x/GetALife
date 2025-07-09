@@ -71,7 +71,8 @@ def setup_clan_events(bot, clan_system):
                     'min_participants': 1,
                     'max_participants': 100
                 }
-            }\n            
+            }
+            
             # Save event to database
             events_ref.child(event_id).set(event_data)
             
@@ -83,19 +84,19 @@ def setup_clan_events(bot, clan_system):
             
             embed.add_field(
                 name="📋 Event Details",
-                value=f"**Type:** {event_config['name']}\\n**Duration:** {event_config['duration_days']} days\\n**Description:** {event_config['description']}",
+                value=f"**Type:** {event_config['name']}\n**Duration:** {event_config['duration_days']} days\n**Description:** {event_config['description']}",
                 inline=False
             )
             
             embed.add_field(
                 name="🏆 Rewards",
-                value=f"**Gems:** {event_config['reward']['gems']}\\n**Coins:** ${event_config['reward']['coins']:,}\\n**Special:** {event_config['reward']['special']}",
+                value=f"**Gems:** {event_config['reward']['gems']}\n**Coins:** ${event_config['reward']['coins']:,}\n**Special:** {event_config['reward']['special']}",
                 inline=False
             )
             
             embed.add_field(
                 name="🚀 How to Participate",
-                value="All clans are automatically eligible! Start competing now by:\\n• Trading stocks (if Trader War)\\n• Playing casino games (if Casino King)\\n• Collecting NFTs (if NFT Flippers)\\n• Claiming gems (if Gem Collectors)\\n• Claiming salaries (if Salary Farmers)",
+                value="All clans are automatically eligible! Start competing now by:\n• Trading stocks (if Trader War)\n• Playing casino games (if Casino King)\n• Collecting NFTs (if NFT Flippers)\n• Claiming gems (if Gem Collectors)\n• Claiming salaries (if Salary Farmers)",
                 inline=False
             )
             
@@ -145,7 +146,7 @@ def setup_clan_events(bot, clan_system):
             
             embed = discord.Embed(
                 title=f"🎯 {event_data['name']}",
-                description=f"{event_data['description']}\\n\\n{time_text}",
+                description=f"{event_data['description']}\n\n{time_text}",
                 color=discord.Color.blue()
             )
             
@@ -175,12 +176,12 @@ def setup_clan_events(bot, clan_system):
                     rank_emoji = ["🥇", "🥈", "🥉"][i] if i < 3 else f"{i+1}."
                     tag_text = f"[{clan['tag']}] " if clan['tag'] else ""
                     leaderboard_text.append(
-                        f"{rank_emoji} {tag_text}**{clan['name']}**\\n   Score: {clan['score']:,} • Members: {clan['members']}"
+                        f"{rank_emoji} {tag_text}**{clan['name']}**\n   Score: {clan['score']:,} • Members: {clan['members']}"
                     )
                 
                 embed.add_field(
                     name="🏆 Current Leaderboard",
-                    value="\\n\\n".join(leaderboard_text),
+                    value="\n\n".join(leaderboard_text),
                     inline=False
                 )
             else:
@@ -339,7 +340,7 @@ def setup_clan_events(bot, clan_system):
                 
                 embed.add_field(
                     name="🏆 Final Results",
-                    value="\\n".join(leaderboard_text),
+                    value="\n".join(leaderboard_text),
                     inline=False
                 )
                 
@@ -348,11 +349,15 @@ def setup_clan_events(bot, clan_system):
                     rewards_text = []
                     for reward in rewards_distributed:
                         rewards_text.append(
-                            f"**{reward['rank']}.** {reward['clan']}\\n"\n                            f"   💎 {reward['rewards']['gems']} gems per member\\n"\n                            f"   💰 ${reward['rewards']['coins']:,} clan bank\\n"\n                            f"   ⭐ {reward['rewards']['xp']} clan XP"\n                        )
+                            f"**{reward['rank']}.** {reward['clan']}\n" +
+                            f"   💎 {reward['rewards']['gems']} gems per member\n" +
+                            f"   💰 ${reward['rewards']['coins']:,} clan bank\n" +
+                            f"   ⭐ {reward['rewards']['xp']} clan XP"
+                        )
                     
                     embed.add_field(
                         name="🎁 Rewards Distributed",
-                        value="\\n\\n".join(rewards_text),
+                        value="\n\n".join(rewards_text),
                         inline=False
                     )
             else:

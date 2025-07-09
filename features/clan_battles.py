@@ -59,27 +59,31 @@ class ClanBattles:
                 "duration_hours": [24, 48, 72],
                 "difficulty": "easy"
             }
-        },
-        "salary_bonus": {
-            "name": "Salary Bonus",
-            "description": "1.2x salary bonus",
-            "emoji": "💸",
-            "effect": "salary_bonus",
-            "value": 0.2
-        },
-        "gem_chance": {
-            "name": "Gem Chance",
-            "description": "+10% gem chance",
-            "emoji": "💎",
-            "effect": "gem_chance",
-            "value": 0.10
-        },
-        "daily_lootbox": {
-            "name": "Daily Lootbox",
-            "description": "Free daily lootbox",
-            "emoji": "🎁",
-            "effect": "daily_lootbox",
-            "value": 1
+        }
+        
+        # Battle buffs that winners can receive
+        self.battle_buffs = {
+            "salary_bonus": {
+                "name": "Salary Bonus",
+                "description": "1.2x salary bonus",
+                "emoji": "💸",
+                "effect": "salary_bonus",
+                "value": 0.2
+            },
+            "gem_chance": {
+                "name": "Gem Chance",
+                "description": "+10% gem chance",
+                "emoji": "💎",
+                "effect": "gem_chance",
+                "value": 0.10
+            },
+            "daily_lootbox": {
+                "name": "Daily Lootbox",
+                "description": "Free daily lootbox",
+                "emoji": "🎁",
+                "effect": "daily_lootbox",
+                "value": 1
+            }
         }
         
         # Battle rewards based on duration and difficulty
@@ -122,8 +126,8 @@ class ClanBattles:
             }
         }
         
-        # Battle buffs that winners can receive
-        self.battle_buffs = {
+        # Additional battle buffs
+        self.battle_buffs.update({
             "profit_boost": {
                 "name": "Profit Boost",
                 "description": "+25% to all trading profits",
@@ -159,7 +163,7 @@ class ClanBattles:
                 "effect": "luck_multiplier",
                 "value": 0.15
             }
-        }
+        })
 
     def get_battle_data(self, battle_id):
         """Get battle data from Firebase"""
@@ -657,11 +661,13 @@ def setup_clan_battles(bot, clan_system):
                     for battle_id, battle_data in pending_for_user:
                         format_info = battles_system.battle_formats[battle_data['battle_format']]
                         challenge_text.append(
-                            f"**{battle_data['challenger_clan_name']}** challenges you to {format_info['name']}\\n"\n                            f"Duration: {battle_data['duration_hours']}h | Use `/clan_accept_challenge {battle_id}` to accept"\n                        )
+                            f"**{battle_data['challenger_clan_name']}** challenges you to {format_info['name']}\n" +
+                            f"Duration: {battle_data['duration_hours']}h | Use `/clan_accept_challenge {battle_id}` to accept"
+                        )
                     
                     embed.add_field(
                         name="📨 Challenges for You",
-                        value="\\n\\n".join(challenge_text),
+                        value="\n\n".join(challenge_text),
                         inline=False
                     )
                 
@@ -670,11 +676,13 @@ def setup_clan_battles(bot, clan_system):
                     for battle_id, battle_data in pending_from_user:
                         format_info = battles_system.battle_formats[battle_data['battle_format']]
                         sent_text.append(
-                            f"Challenge to **{battle_data['opponent_clan_name']}** for {format_info['name']}\\n"\n                            f"Duration: {battle_data['duration_hours']}h | Waiting for response..."\n                        )
+                            f"Challenge to **{battle_data['opponent_clan_name']}** for {format_info['name']}\n" +
+                            f"Duration: {battle_data['duration_hours']}h | Waiting for response..."
+                        )
                     
                     embed.add_field(
                         name="📤 Challenges Sent",
-                        value="\\n\\n".join(sent_text),
+                        value="\n\n".join(sent_text),
                         inline=False
                     )
                 
@@ -727,7 +735,7 @@ def setup_clan_battles(bot, clan_system):
             
             embed.add_field(
                 name="📊 Current Scores",
-                value=f"**{battle_data['challenger_clan_name']}:** {challenger_score:,}\\n**{battle_data['opponent_clan_name']}:** {opponent_score:,}\\n\\n{time_text}",
+                value=f"**{battle_data['challenger_clan_name']}:** {challenger_score:,}\n**{battle_data['opponent_clan_name']}:** {opponent_score:,}\n\n{time_text}",
                 inline=False
             )
             
