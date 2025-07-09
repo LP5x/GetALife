@@ -14,6 +14,7 @@ import random
 import hashlib
 import time
 import asyncio
+import uuid
 from typing import Optional, Dict, List
 from dotenv import load_dotenv
 load_dotenv()
@@ -33,6 +34,14 @@ intents = discord.Intents.default()
 intents.message_content = True
 intents.members = True  # Enable member intent for serverleaderboard
 bot = commands.Bot(command_prefix='!', intents=intents, help_command=None)
+
+# Import and setup clan system
+try:
+    from features.clan_system import setup_clan_system
+    print("✅ Clan system imported successfully")
+except ImportError as e:
+    print(f"❌ Failed to import clan system: {e}")
+    setup_clan_system = None
 
 
 # --- ADMIN SLASH COMMANDS ---
@@ -2062,6 +2071,20 @@ def load_data():
 
 def save_data(data):
     db.reference('users').set(data)
+
+# ==================== CLAN SYSTEM INITIALIZATION ====================
+
+# Initialize clan system
+clan_system = None
+if setup_clan_system:
+    try:
+        clan_system = setup_clan_system(bot, get_user_data, update_user_data, db)
+        print("✅ Clan system initialized successfully")
+    except Exception as e:
+        print(f"❌ Failed to initialize clan system: {e}")
+        clan_system = None
+else:
+    print("❌ Clan system not available - skipping initialization")
 
 # ==================== JOBS/CAREERS SYSTEM ====================
 

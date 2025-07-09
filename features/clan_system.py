@@ -230,9 +230,9 @@ class ClanSystem:
             if leveled_up:
                 try:
                     if hasattr(self, 'channels_system'):
-                        await self.channels_system.notify_level_up(
-                            clan_id, current_level_data.get('current_level', 1), new_level
-                        )
+                        # Note: Channel notifications would need to be implemented separately
+                        # as this is a synchronous function
+                        print(f"Clan {clan_id} leveled up from {current_level_data.get('current_level', 1)} to {new_level}")
                 except Exception as e:
                     print(f"Error sending level up notification: {e}")
             
