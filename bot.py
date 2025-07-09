@@ -597,10 +597,9 @@ class HelpView(ui.View):
         self.user_id = user_id
         self.is_admin = is_admin
         self.current_page = 0
-        # Calculate max pages dynamically
-        base_pages = 6  # Basic command pages
-        admin_pages = 1 if is_admin else 0
-        self.max_pages = base_pages + admin_pages
+        # Calculate max pages dynamically based on actual embeds
+        self.all_embeds = self.get_all_embeds()
+        self.max_pages = len(self.all_embeds)
     
     def get_all_embeds(self):
         """Get all embeds to determine total pages dynamically"""
@@ -1109,6 +1108,9 @@ class HelpView(ui.View):
                 )
             )
         
+        if page >= len(embeds):
+            page = len(embeds) - 1
+        
         embed = embeds[page]
         embed.set_footer(text=f"Page {page + 1}/{len(embeds)} • Use arrows to navigate")
         embed.timestamp = datetime.now(timezone.utc)
@@ -1143,7 +1145,7 @@ class HelpView(ui.View):
             await interaction.response.send_message("This is not your help menu!", ephemeral=True)
             return
         
-        if self.current_page < len(self.get_all_embeds()) - 1:
+        if self.current_page < len(self.all_embeds) - 1:
             self.current_page += 1
             embed = self.get_embed(self.current_page)
             await interaction.response.edit_message(embed=embed, view=self)
@@ -1159,7 +1161,7 @@ class HelpView(ui.View):
         embed = discord.Embed(
             title="Help Menu Closed",
             description="Thank you for using GetAlife Bot! Use `!help` anytime to reopen this menu.",
-            color=discord.Color.gray()
+            color=discord.Color.grey()
         )
         await interaction.response.edit_message(embed=embed, view=None)
 
