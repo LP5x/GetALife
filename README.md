@@ -2,11 +2,23 @@
 
 **The Ultimate Financial Empire Discord Bot** - Build your wealth, master the markets, and dominate the economy!
 
+**Owner:** LP5x  
+**Lead Developer:** Itz-Affan
+
 ![Bot Status](https://img.shields.io/badge/Status-Active-brightgreen)
-![Version](https://img.shields.io/badge/Version-3.0-blue)
+![Version](https://img.shields.io/badge/Version-3.1-blue)
 ![Commands](https://img.shields.io/badge/Commands-100+-orange)
 ![Features](https://img.shields.io/badge/Features-Optimized-purple)
 ![Performance](https://img.shields.io/badge/Performance-Enhanced-success)
+
+## 📊 Language Statistics
+
+![Python](https://img.shields.io/badge/Python-88.5%25-blue?logo=python&logoColor=white)
+![JSON](https://img.shields.io/badge/JSON-6.5%25-lightgrey?logo=json&logoColor=white)
+![Markdown](https://img.shields.io/badge/Markdown-5.0%25-brightgreen?logo=markdown&logoColor=white)
+![Text](https://img.shields.io/badge/Text-0.0%25-yellow)
+
+**Total Lines of Code:** 21,962
 
 ## 🌟 Overview
 

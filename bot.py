@@ -1,6 +1,12 @@
 # --- ADMIN COMMANDS FOR Affan (Your friendly neighbourhood celestial) ---
+# GetAlife Bot v3.1 - Owner: LP5x | Lead Developer: Itz-Affan
 ADMIN_ID = "727786733500104715"
 ADMIN_IDS = ["727786733500104715", "767963902649958400"]
+
+# Bot version information
+BOT_VERSION = "3.1"
+BOT_OWNER = "LP5x"
+BOT_LEAD_DEVELOPER = "Itz-Affan"
 
 import discord
 from discord.ext import commands, tasks
@@ -583,7 +589,7 @@ class HelpView(ui.View):
             # Page 0: Basic Commands
             discord.Embed(
                 title="💰 GetAlife Bot Help - Basic Commands",
-                description="Essential commands to get started with the elite financial bot",
+                description=f"Essential commands to get started with the elite financial bot\n\n**Version:** {BOT_VERSION}\n**Owner:** {BOT_OWNER}\n**Lead Developer:** {BOT_LEAD_DEVELOPER}",
                 color=discord.Color.blue()
             ).add_field(
                 name="💵 Core Commands",
@@ -1081,10 +1087,12 @@ class HelpView(ui.View):
         await interaction.response.edit_message(embed=embed, view=None)
 
 # Custom help command with pagination
+# Added by LP5x (Owner) and Itz-Affan (Lead Developer)
 # Note: Prefix commands are maintained for backward compatibility
 # Consider migrating to slash commands for better Discord integration
 @bot.command(name="help")
 async def help_command(ctx):
+    """Display interactive help menu with pagination."""
     is_admin = str(ctx.author.id) in ADMIN_IDS
     view = HelpView(ctx.author.id, is_admin)
     embed = view.get_embed(0)
@@ -1510,8 +1518,8 @@ def calculate_price_momentum(symbol: str, periods: int = 3) -> float:
     
     return ((current_price - past_price) / past_price) * 100 if past_price > 0 else 0
 
-def calculate_rsi(symbol: str, periods: int = 14) -> float:
-    """Calculate Relative Strength Index (RSI)"""
+def calculate_rsi_new(symbol: str, periods: int = 14) -> float:
+    """Calculate Relative Strength Index (RSI) - Enhanced version"""
     history = PRICE_HISTORY.get(symbol, [])
     if len(history) < periods + 1:
         return 50.0  # Neutral RSI if not enough data
@@ -1537,8 +1545,8 @@ def calculate_rsi(symbol: str, periods: int = 14) -> float:
     
     return rsi
 
-def calculate_macd(symbol: str, fast_period: int = 12, slow_period: int = 26, signal_period: int = 9) -> dict:
-    """Calculate MACD (Moving Average Convergence Divergence)"""
+def calculate_macd_new(symbol: str, fast_period: int = 12, slow_period: int = 26, signal_period: int = 9) -> dict:
+    """Calculate MACD (Moving Average Convergence Divergence) - Enhanced version"""
     history = PRICE_HISTORY.get(symbol, [])
     if len(history) < slow_period:
         return {'macd': 0, 'signal': 0, 'histogram': 0}
@@ -1584,8 +1592,8 @@ def calculate_macd(symbol: str, fast_period: int = 12, slow_period: int = 26, si
         'histogram': histogram
     }
 
-def calculate_bollinger_bands(symbol: str, periods: int = 20, std_dev: float = 2) -> dict:
-    """Calculate Bollinger Bands"""
+def calculate_bollinger_bands_new(symbol: str, periods: int = 20, std_dev: float = 2) -> dict:
+    """Calculate Bollinger Bands - Enhanced version"""
     history = PRICE_HISTORY.get(symbol, [])
     if len(history) < periods:
         return {'upper': 0, 'middle': 0, 'lower': 0, 'bandwidth': 0}
@@ -1612,8 +1620,8 @@ def calculate_bollinger_bands(symbol: str, periods: int = 20, std_dev: float = 2
         'bandwidth': bandwidth
     }
 
-def calculate_volatility(symbol: str, periods: int = 20) -> float:
-    """Calculate price volatility (standard deviation of returns)"""
+def calculate_volatility_new(symbol: str, periods: int = 20) -> float:
+    """Calculate price volatility (standard deviation of returns) - Enhanced version"""
     history = PRICE_HISTORY.get(symbol, [])
     if len(history) < periods + 1:
         return 0.0
@@ -1659,10 +1667,10 @@ async def momentum_strategy(symbol: str, current_price: float, market_data: dict
     momentum = calculate_price_momentum(symbol, 3)
     
     # Get advanced technical indicators
-    rsi = calculate_rsi(symbol)
-    macd = calculate_macd(symbol)
-    bollinger = calculate_bollinger_bands(symbol)
-    volatility = calculate_volatility(symbol)
+    rsi = calculate_rsi_new(symbol)
+    macd = calculate_macd_new(symbol)
+    bollinger = calculate_bollinger_bands_new(symbol)
+    volatility = calculate_volatility_new(symbol)
     sma_short = calculate_simple_moving_average(symbol, 10)
     sma_long = calculate_simple_moving_average(symbol, 20)
     
@@ -1762,9 +1770,9 @@ async def mean_reversion_strategy(symbol: str, current_price: float, market_data
         return {'action': 'hold', 'reason': 'Insufficient data for SMA'}
     
     # Get advanced technical indicators
-    rsi = calculate_rsi(symbol)
-    bollinger = calculate_bollinger_bands(symbol)
-    volatility = calculate_volatility(symbol)
+    rsi = calculate_rsi_new(symbol)
+    bollinger = calculate_bollinger_bands_new(symbol)
+    volatility = calculate_volatility_new(symbol)
     
     # Calculate deviations from moving averages
     deviation_10 = ((current_price - sma_10) / sma_10) * 100
@@ -1857,9 +1865,9 @@ async def breakout_strategy(symbol: str, current_price: float, market_data: dict
     breakout_signal = detect_breakout(symbol, current_price)
     
     # Calculate advanced technical indicators
-    rsi = calculate_rsi(symbol)
-    bollinger = calculate_bollinger_bands(symbol)
-    volatility = calculate_volatility(symbol)
+    rsi = calculate_rsi_new(symbol)
+    bollinger = calculate_bollinger_bands_new(symbol)
+    volatility = calculate_volatility_new(symbol)
     sma_10 = calculate_simple_moving_average(symbol, 10)
     sma_20 = calculate_simple_moving_average(symbol, 20)
     
@@ -6032,34 +6040,7 @@ def create_fd_embed_and_view(user_id):
     
     return embed, view
 
-@bot.command(aliases=['wfd'])
-async def withdraw_fd(ctx, fd_number: int = None):
-    if fd_number is None:
-        # Show interactive FD management panel
-        embed, view = create_fd_embed_and_view(ctx.author.id)
-        await ctx.send(embed=embed, view=view)
-        return
-    
-    # Legacy support for direct FD number withdrawal
-    data = get_user_data(ctx.author.id)
-    fds = data.get("fds", [])
-    active_fds = [fd for fd in fds if not fd.get("isWithdrawn", False)]
-    if not active_fds:
-        await ctx.send("You have no active FDs.")
-        return
-        
-    fd_index = fd_number - 1
-    success, error_msg, fd_result = withdraw_single_fd(data, fd_index)
-    if not success:
-        await ctx.send(error_msg)
-        return
-    update_user_data(ctx.author.id, data)
-    fd = fd_result["fd"]
-    if fd_result["penalty_applied"]:
-        msg = (f"FD#{fd_number}: ${fd['amount']:.2f} → ${fd_result['payout']:.2f} (Early withdrawal, 20% penalty: -${fd_result['penalty_amount']:.2f})")
-    else:
-        msg = (f"FD#{fd_number}: ${fd['amount']:.2f} → ${fd_result['payout']:.2f} ({fd['duration']}d @ {fd['interestRate']*100:.2f}%/d)")
-    await ctx.send(msg)
+# Duplicate function removed
 @bot.command(aliases=['fds'])
 async def fd_status(ctx):
     """Show detailed status of all your Fixed Deposits"""
@@ -6197,35 +6178,6 @@ async def stock(ctx, symbol: str):
                 await ctx.send("Error fetching stock data.")
 
 # Stock Investment UI Components
-class StockInvestmentView(ui.View):
-    def __init__(self, user_id):
-        super().__init__(timeout=300)
-        self.user_id = user_id
-
-    @ui.button(label='💰 Quick Invest', style=discord.ButtonStyle.green, emoji='📈')
-    async def quick_invest(self, interaction: discord.Interaction, button: ui.Button):
-        if interaction.user.id != self.user_id:
-            await interaction.response.send_message("This is not your investment panel!", ephemeral=True)
-            return
-        await interaction.response.send_modal(QuickInvestModal())
-
-    @ui.button(label='💸 Quick Sell', style=discord.ButtonStyle.red, emoji='📊')
-    async def quick_sell(self, interaction: discord.Interaction, button: ui.Button):
-        if interaction.user.id != self.user_id:
-            await interaction.response.send_message("This is not your investment panel!", ephemeral=True)
-            return
-        data = get_user_data(interaction.user.id)
-        if not data.get('stocks'):
-            await interaction.response.send_message("You don't own any stocks to sell!", ephemeral=True)
-            return
-        await interaction.response.send_modal(QuickSellModal())
-
-    @ui.button(label='🔍 Stock Lookup', style=discord.ButtonStyle.blurple, emoji='📉')
-    async def stock_lookup(self, interaction: discord.Interaction, button: ui.Button):
-        if interaction.user.id != self.user_id:
-            await interaction.response.send_message("This is not your investment panel!", ephemeral=True)
-            return
-        await interaction.response.send_modal(StockLookupModal())
 
 class QuickInvestModal(ui.Modal, title='Quick Stock Investment'):
     symbol = ui.TextInput(label='Stock Symbol', placeholder='Enter symbol (e.g., AAPL, GOOGL)', max_length=10)
