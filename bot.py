@@ -569,65 +569,14 @@ class HelpView(ui.View):
     
     def get_all_embeds(self):
         """Get all embeds to determine total pages dynamically"""
-        embeds = []
-        
-        # Pages 0-5: Basic command pages (same as before)
-        embeds.extend([
-            # Page 0: Basic Commands
-            discord.Embed(
-                title="💰 GetAlife Bot Help - Basic Commands",
-                description="Essential commands to get started with the elite financial bot",
-                color=discord.Color.blue()
-            ),
-            # Page 1: Banking Commands
-            discord.Embed(
-                title="💰 GetAlife Bot Help - Banking & Investments",
-                description="Manage your money with advanced banking and investment features",
-                color=discord.Color.green()
-            ),
-            # Page 2: Stock Trading & Automation
-            discord.Embed(
-                title="💰 GetAlife Bot Help - Stock Trading & Automation",
-                description="Real-time stock trading with AI-powered automation",
-                color=discord.Color.gold()
-            ),
-            # Page 3: NFTs & Marketplace
-            discord.Embed(
-                title="💰 GetAlife Bot Help - NFTs & Marketplace",
-                description="Collect, trade, and auction unique digital assets",
-                color=discord.Color.purple()
-            ),
-            # Page 4: Casino & Gambling
-            discord.Embed(
-                title="💰 GetAlife Bot Help - Casino & Gambling",
-                description="Test your luck with various casino games",
-                color=discord.Color.red()
-            ),
-            # Page 5: Social & Advanced Features
-            discord.Embed(
-                title="💰 GetAlife Bot Help - Social & Advanced Features",
-                description="Competition, analytics, and cutting-edge features",
-                color=discord.Color.blurple()
-            ),
-            # Page 6: Quick Reference
-            discord.Embed(
-                title="💰 GetAlife Bot Help - Quick Command Reference",
-                description="Essential commands with all their aliases",
-                color=discord.Color.dark_gray()
-            )
-        ])
+        # Define total pages based on actual embed count
+        total_pages = 10  # Pages 0-9 (10 total)
         
         # Add admin page if user is admin
         if self.is_admin:
-            embeds.append(
-                discord.Embed(
-                    title="💰 GetAlife Bot Help - Admin Commands",
-                    description="Administrative commands for bot management",
-                    color=discord.Color.red()
-                )
-            )
+            total_pages += 1  # Admin page becomes page 10
         
-        return embeds
+        return list(range(total_pages))
     
     def get_embed(self, page: int):
         embeds = [
@@ -1078,7 +1027,7 @@ class HelpView(ui.View):
             page = len(embeds) - 1
         
         embed = embeds[page]
-        embed.set_footer(text=f"Page {page + 1}/{len(embeds)} • Use arrows to navigate")
+        embed.set_footer(text=f"Page {page + 1}/{self.max_pages} • Use arrows to navigate")
         embed.timestamp = datetime.now(timezone.utc)
         return embed
     
@@ -1111,7 +1060,7 @@ class HelpView(ui.View):
             await interaction.response.send_message("This is not your help menu!", ephemeral=True)
             return
         
-        if self.current_page < len(self.all_embeds) - 1:
+        if self.current_page < self.max_pages - 1:
             self.current_page += 1
             embed = self.get_embed(self.current_page)
             await interaction.response.edit_message(embed=embed, view=self)
@@ -1127,7 +1076,7 @@ class HelpView(ui.View):
         embed = discord.Embed(
             title="Help Menu Closed",
             description="Thank you for using GetAlife Bot! Use `!help` anytime to reopen this menu.",
-            color=discord.Color.grey()
+            color=discord.Color.dark_grey()
         )
         await interaction.response.edit_message(embed=embed, view=None)
 
@@ -9698,6 +9647,118 @@ async def lootbox_info_prefix(ctx):
     except Exception as e:
         await ctx.send("❌ Error loading lootbox info!")
         print(f"Lootbox info prefix error: {e}")
+
+@bot.command(name="gems")
+async def gems_prefix(ctx):
+    """Prefix version of gems command"""
+    try:
+        data = get_user_data(ctx.author.id)
+        current_gems = data.get('gems', 0)
+        
+        embed = discord.Embed(
+            title="💎 Your Gem Balance",
+            description=f"You have **{current_gems:,}** gems",
+            color=discord.Color.purple()
+        )
+        
+        # Add gem history if available
+        gem_history = data.get('gem_history', [])
+        if gem_history:
+            recent_sources = {}
+            for entry in gem_history[-10:]:
+                source = entry.get('source', 'Unknown')
+                recent_sources[source] = recent_sources.get(source, 0) + entry.get('amount', 0)
+            
+            if recent_sources:
+                source_text = "\n".join([f"{source}: {amount:,}" for source, amount in recent_sources.items()])
+                embed.add_field(
+                    name="📈 Recent Sources",
+                    value=source_text,
+                    inline=False
+                )
+        
+        embed.add_field(
+            name="💡 Earn More Gems",
+            value="• Use `!daily_gems` for daily bonus\n• Complete achievements\n• Open lootboxes\n• Maintain salary streaks",
+            inline=False
+        )
+        
+        await ctx.send(embed=embed)
+        
+    except Exception as e:
+        await ctx.send("❌ Error loading gem information!")
+        print(f"Gems prefix error: {e}")
+
+@bot.command(name="daily_gems", aliases=["dgems", "claim_gems"])
+async def daily_gems_prefix(ctx):
+    """Prefix version of daily gems command"""
+    try:
+        data = get_user_data(ctx.author.id)
+        
+        # Check last claim
+        last_claim = data.get('last_gem_claim')
+        now = datetime.now(timezone.utc)
+        
+        if last_claim:
+            last_claim_time = datetime.fromisoformat(last_claim)
+            time_diff = now - last_claim_time
+            
+            if time_diff.total_seconds() < 86400:  # 24 hours
+                remaining = timedelta(seconds=86400) - time_diff
+                hours = int(remaining.total_seconds() // 3600)
+                minutes = int((remaining.total_seconds() % 3600) // 60)
+                
+                await ctx.send(f"💎 You already claimed your daily gems! Come back in {hours}h {minutes}m")
+                return
+        
+        # Award gems
+        base_gems = 5
+        streak_bonus = min(data.get('streak', 0) // 5, 10)  # Bonus gem per 5 streak days, max 10
+        total_gems = base_gems + streak_bonus
+        
+        # Add gems to user data
+        data['gems'] = data.get('gems', 0) + total_gems
+        
+        # Add to gem history
+        gem_history = data.get('gem_history', [])
+        gem_history.append({
+            'amount': total_gems,
+            'source': 'daily_login',
+            'timestamp': now.isoformat()
+        })
+        
+        # Keep only last 50 entries
+        if len(gem_history) > 50:
+            gem_history = gem_history[-50:]
+        
+        data['gem_history'] = gem_history
+        data['last_gem_claim'] = now.isoformat()
+        
+        update_user_data(ctx.author.id, data)
+        
+        embed = discord.Embed(
+            title="💎 Daily Gems Claimed!",
+            description=f"You received **{total_gems}** gems",
+            color=discord.Color.purple()
+        )
+        
+        embed.add_field(
+            name="💰 Breakdown",
+            value=f"Base reward: {base_gems} gems\nStreak bonus: {streak_bonus} gems",
+            inline=True
+        )
+        
+        embed.add_field(
+            name="💎 New Balance",
+            value=f"{data['gems']:,} gems",
+            inline=True
+        )
+        
+        await ctx.send(embed=embed)
+        
+    except Exception as e:
+        await ctx.send("❌ Error claiming daily gems!")
+        print(f"Daily gems prefix error: {e}")
 
 # Background task for dividends
 @tasks.loop(hours=24)
