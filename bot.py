@@ -712,6 +712,91 @@ class HelpView(ui.View):
             )
         )
         
+        # Added Clan System Help
+        embeds.append(
+            discord.Embed(
+                title="🛡️ GetAlife Bot Help - Clan System",
+                description="Join forces with other players in powerful clans",
+                color=discord.Color.dark_blue()
+            ).add_field(
+                name="🏰 Basic Clan Commands",
+                value=(
+                    "`!clan_create <name> [tag]` - Create a new clan\n"
+                    "`!clan_info` - View your clan information\n"
+                    "`!clan_invite <user>` - Invite someone to your clan\n"
+                    "`!clan_leave` - Leave your current clan\n"
+                    "`!clan_members` - View all clan members\n"
+                    "`!clan_level` - View clan level and perks"
+                ),
+                inline=False
+            ).add_field(
+                name="💰 Clan Banking",
+                value=(
+                    "`!clan_deposit <amount>` - Deposit money to clan bank\n"
+                    "`!clan_withdraw <amount>` - Withdraw from clan bank (officers+)\n"
+                    "`!clan_log` - View clan audit log\n"
+                    "• Track all deposits, withdrawals, and member changes"
+                ),
+                inline=False
+            ).add_field(
+                name="👥 Clan Management",
+                value=(
+                    "`!clan_kick <user>` - Kick a member (officers+)\n"
+                    "`!clan_promote <user>` - Promote to officer (leader only)\n"
+                    "`!clan_demote <user>` - Demote to member (leader only)\n"
+                    "`!clan_toggle_public` - Toggle public visibility (leader only)"
+                ),
+                inline=False
+            ).add_field(
+                name="🌐 Public Features",
+                value=(
+                    "`!clan_list` - Browse all public clans\n"
+                    "`!clan_leaderboard` - View clan rankings\n"
+                    "• Contact clan leaders to request joining\n"
+                    "• Clans ranked by total net worth"
+                ),
+                inline=False
+            ).add_field(
+                name="🎫 Clan Quests",
+                value=(
+                    "`!clan_quests` - View active daily/weekly quests\n"
+                    "• Auto-generated missions for clan cooperation\n"
+                    "• Earn clan XP, gems, and bank rewards\n"
+                    "• Progress tracked automatically"
+                ),
+                inline=False
+            ).add_field(
+                name="🎁 Clan Rewards",
+                value=(
+                    "`!clan_rewards` - View active clan bonuses\n"
+                    "• **1.2x Salary Bonus** - Extra salary for all members\n"
+                    "• **+10% Gem Chance** - Better gem drop rates\n"
+                    "• **Daily Lootbox** - Free good-tier boxes daily\n"
+                    "• Earned through events and battles"
+                ),
+                inline=False
+            ).add_field(
+                name="💬 Clan Channels",
+                value=(
+                    "• **Private Chat** - Auto-created Discord channel\n"
+                    "• **Event Notifications** - Quest/battle updates\n"
+                    "• **Member Announcements** - Join/leave notifications\n"
+                    "• **Level Up Celebrations** - Clan progression alerts"
+                ),
+                inline=False
+            ).add_field(
+                name="🏆 Clan Benefits",
+                value=(
+                    "• **Shared Bank** - Pool resources together\n"
+                    "• **Group Quests** - Cooperative challenges\n"
+                    "• **Level Perks** - Unlock bonuses as clan grows\n"
+                    "• **Battle Rewards** - Compete against other clans\n"
+                    "• **Private Communication** - Dedicated Discord channel"
+                ),
+                inline=False
+            )
+        )
+        
         # Add command summary page for all users
         embeds.append(
             discord.Embed(
@@ -732,7 +817,11 @@ class HelpView(ui.View):
                     "`!check_lootboxes` - View your lootbox statistics\n"
                     "`!slots` / `!slot 100` - Play slot machine\n"
                     "`!nft_mint` / `!mint` - Mint random NFT\n"
-                    "`!leaderboard` / `!ldb` - Global rankings"
+                    "`!leaderboard` / `!ldb` - Global rankings\n"
+                    "`!clan_create MyLegends LGND` - Create a clan\n"
+                    "`!clan_info` - View your clan\n"
+                    "`!clan_quests` - View clan missions\n"
+                    "`!clan_list` - Browse public clans"
                 ),
                 inline=True
             ).add_field(
@@ -6981,6 +7070,15 @@ async def salary_slash(interaction: discord.Interaction):
         data['wallet'] += total
         data['last_salary_time'] = now.isoformat()
         update_user_data(user_id, data)
+        
+        # Update clan quest progress for salary claims
+        try:
+            clan_id, clan_data = clan_system.get_user_clan(user_id)
+            if clan_id and hasattr(clan_system, 'quests_system'):
+                clan_system.quests_system.update_quest_progress(clan_id, "salaries", 1)
+        except:
+            pass
+        
         await interaction.response.send_message(f"You received ${total} (${base_salary} + ${bonus} streak bonus). Streak: {data['streak']} streak(s).", ephemeral=True)
     except Exception as e:
         print(f"Error in /salary: {e}")
@@ -7877,6 +7975,14 @@ async def claim_daily_gems(interaction: discord.Interaction):
         
         data['last_gem_claim'] = now.isoformat()
         
+        # Update clan quest progress for gem collection
+        try:
+            clan_id, clan_data = clan_system.get_user_clan(interaction.user.id)
+            if clan_id and hasattr(clan_system, 'quests_system'):
+                clan_system.quests_system.update_quest_progress(clan_id, "gems", total_gems)
+        except:
+            pass
+        
         update_user_data(interaction.user.id, data)
         
         embed = discord.Embed(
@@ -8645,6 +8751,14 @@ async def open_box(interaction: discord.Interaction, box_type: str, currency: st
         data['lootbox_stats'].setdefault(box_type, 0)
         data['lootbox_stats'][box_type] += 1
         
+        # Update clan quest progress for lootbox opening
+        try:
+            clan_id, clan_data = clan_system.get_user_clan(interaction.user.id)
+            if clan_id and hasattr(clan_system, 'quests_system'):
+                clan_system.quests_system.update_quest_progress(clan_id, "lootboxes", 1)
+        except:
+            pass
+        
         update_user_data(interaction.user.id, data)
         
         embed = discord.Embed(
@@ -8673,6 +8787,192 @@ async def open_box(interaction: discord.Interaction, box_type: str, currency: st
     except Exception as e:
         await interaction.response.send_message("❌ Error opening box!", ephemeral=True)
         print(f"Lootbox error: {e}")
+
+@bot.tree.command(name="clan_log", description="View the clan's audit log")
+async def clan_log(interaction: discord.Interaction):
+    """Display the clan's audit log, showing membership and financial actions"""
+    try:
+        user_id = interaction.user.id
+        
+        # Check if user is in a clan
+        clan_id, clan_data = clan_system.get_user_clan(user_id)
+        if not clan_id:
+            await interaction.response.send_message(
+                "❌ You're not in a clan! Join one to view audit logs.",
+                ephemeral=True
+            )
+            return
+        
+        # Retrieve audit log
+        log_ref = clan_system.db_ref.child('clans').child(clan_id).child('audit_log')
+        audit_log = log_ref.get() or {}
+        
+        if not audit_log:
+            embed = discord.Embed(
+                title=f"🧾 Clan Audit Log for {clan_data.get('name', 'Unknown')}",
+                description="No audit log entries found. Actions will appear here as they happen.",
+                color=discord.Color.orange()
+            )
+            await interaction.response.send_message(embed=embed)
+            return
+        
+        # Sort log entries by timestamp (newest first)
+        log_items = list(audit_log.items())
+        log_items.sort(key=lambda x: x[1]['timestamp'], reverse=True)
+        
+        # Format log entries with better formatting
+        log_entries = []
+        action_emojis = {
+            "DEPOSIT": "💰",
+            "WITHDRAW": "💸",
+            "MEMBER_JOINED": "🎉",
+            "MEMBER_LEFT": "👋",
+            "MEMBER_KICKED": "👢",
+            "MEMBER_PROMOTED": "⭐",
+            "MEMBER_DEMOTED": "📉"
+        }
+        
+        for log_id, entry in log_items[:20]:  # Show last 20 entries
+            emoji = action_emojis.get(entry['action_type'], "📋")
+            timestamp = entry['timestamp'][:19].replace('T', ' ')  # Format timestamp
+            log_entries.append(f"{emoji} **{timestamp}** - {entry['details']}")
+        
+        embed = discord.Embed(
+            title=f"🧾 Clan Audit Log for {clan_data.get('name', 'Unknown')}",
+            description="\n\n".join(log_entries) if log_entries else "No recent activity.",
+            color=discord.Color.blue()
+        )
+        
+        embed.add_field(
+            name="📊 Log Information",
+            value=f"**Total Entries:** {len(audit_log)}\n**Showing:** Last {min(20, len(audit_log))} entries",
+            inline=False
+        )
+        
+        embed.set_footer(text="Audit log tracks all clan financial and membership actions")
+        
+        await interaction.response.send_message(embed=embed)
+        
+    except Exception as e:
+        await interaction.response.send_message(
+            "❌ An error occurred while retrieving the audit log!",
+            ephemeral=True
+        )
+        print(f"Error retrieving clan audit log: {e}")
+
+@bot.tree.command(name="clan_list", description="View all public clans")
+async def clan_list(interaction: discord.Interaction):
+    """Display all public clans, allowing users to request to join"""
+    try:
+        clans_ref = clan_system.db_ref.child('clans')
+        all_clans = clans_ref.get() or {}
+        
+        public_clans = [
+            {
+                'name': clan_data.get('name', 'Unknown'),
+                'level': clan_data.get('level', {}).get('current_level', 1),
+                'members': len(clan_data.get('members', {})),
+                'net_worth': clan_system.calculate_clan_net_worth(clan_data),
+                'id': clan_id,
+                'tag': clan_data.get('tag', '')
+            }
+            for clan_id, clan_data in all_clans.items()
+            if isinstance(clan_data, dict) and clan_data.get('is_public', False)
+        ]
+        
+        if not public_clans:
+            embed = discord.Embed(
+                title="🌐 Public Clans Directory",
+                description="No public clans available at the moment.\n\nClan leaders can use `/clan_toggle_public` to make their clan public.",
+                color=discord.Color.orange()
+            )
+            await interaction.response.send_message(embed=embed)
+            return
+        
+        public_clans.sort(key=lambda c: c['net_worth'], reverse=True)
+        
+        embed = discord.Embed(
+            title="🌐 Public Clans Directory",
+            description="Browse public clans and contact leaders to join",
+            color=discord.Color.green()
+        )
+        
+        for i, clan in enumerate(public_clans[:10]):  # Show top 10
+            rank_emoji = ["🥇", "🥈", "🥉"][i] if i < 3 else f"{i+1}."
+            tag_text = f"[{clan['tag']}] " if clan['tag'] else ""
+            
+            embed.add_field(
+                name=f"{rank_emoji} {tag_text}{clan['name']}",
+                value=(
+                    f"**Level:** {clan['level']} ⭐\n"
+                    f"**Members:** {clan['members']} 👥\n"
+                    f"**Net Worth:** ${clan['net_worth']:,.0f} 💎\n"
+                    "*Contact clan leaders to request joining*"
+                ),
+                inline=True
+            )
+        
+        embed.set_footer(text="Rankings based on clan net worth • Leaders can toggle public status")
+        
+        await interaction.response.send_message(embed=embed)
+        
+    except Exception as e:
+        await interaction.response.send_message("❌ An error occurred while retrieving public clans.", ephemeral=True)
+        print(f"Error retrieving public clans: {e}")
+
+@bot.tree.command(name="clan_toggle_public", description="Toggle your clan's public status (Leader only)")
+async def clan_toggle_public(interaction: discord.Interaction):
+    """Toggle the public status of the clan so it appears or disappears from the public directory"""
+    try:
+        user_id = interaction.user.id
+        clan_id, clan_data = clan_system.get_user_clan(user_id)
+        
+        if not clan_id:
+            await interaction.response.send_message(
+                "❌ You're not in a clan! Only clan leaders can toggle public status.",
+                ephemeral=True
+            )
+            return
+        
+        if clan_data.get('leader') != str(user_id):
+            await interaction.response.send_message(
+                "❌ Only the clan leader can toggle the public status!",
+                ephemeral=True
+            )
+            return
+        
+        success, new_status = clan_system.toggle_clan_public(clan_id)
+        if success:
+            status_text = "public" if new_status else "private"
+            visibility_text = "will now appear" if new_status else "will no longer appear"
+            
+            embed = discord.Embed(
+                title=f"🌐 Clan Status Updated",
+                description=f"**{clan_data.get('name', 'Your clan')}** is now **{status_text}**.\n\nYour clan {visibility_text} in the public directory (`/clan_list`).",
+                color=discord.Color.green() if new_status else discord.Color.orange()
+            )
+            
+            if new_status:
+                embed.add_field(
+                    name="📋 Public Benefits",
+                    value="• Visible in `/clan_list`\n• Easier to recruit members\n• Increased clan visibility",
+                    inline=False
+                )
+            else:
+                embed.add_field(
+                    name="🔒 Private Benefits",
+                    value="• Hidden from public view\n• Invite-only membership\n• More exclusive feel",
+                    inline=False
+                )
+                
+            await interaction.response.send_message(embed=embed)
+        else:
+            await interaction.response.send_message(
+                f"❌ Could not toggle public status: {new_status}", ephemeral=True
+            )
+    except Exception as e:
+        print(f"Error toggling clan public status: {e}")
+        await interaction.response.send_message("❌ An error occurred while toggling public status!", ephemeral=True)
 
 @bot.tree.command(name="claim_free_box", description="Claim your free lootboxes!")
 async def claim_free_box(interaction: discord.Interaction):
