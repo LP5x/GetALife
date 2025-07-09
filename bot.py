@@ -15,6 +15,7 @@ import hashlib
 import time
 import asyncio
 import uuid
+import threading
 from typing import Optional, Dict, List
 from dotenv import load_dotenv
 load_dotenv()
@@ -91,42 +92,7 @@ class AsyncCache:
 
 cache = AsyncCache()
 
-# Simplified database functions (consolidated from services/database.py)
-def get_user_data(user_id):
-    """Get user data from Firebase"""
-    try:
-        user_ref = db.reference(f'users/{user_id}')
-        data = user_ref.get()
-        if data is None:
-            # Initialize new user
-            data = {
-                'wallet': 0.0,
-                'bank': 0.0,
-                'stocks': {},
-                'fds': [],
-                'nfts': {},
-                'achievements': {},
-                'streak': 0,
-                'gems': 0,
-                'last_salary': None,
-                'last_gem_claim': None,
-                'transactions': []
-            }
-            user_ref.set(data)
-        return data
-    except Exception as e:
-        print(f"Error getting user data: {e}")
-        return {}
-
-def update_user_data(user_id, data):
-    """Update user data in Firebase"""
-    try:
-        user_ref = db.reference(f'users/{user_id}')
-        user_ref.set(data)
-        return True
-    except Exception as e:
-        print(f"Error updating user data: {e}")
-        return False
+# Database functions will be defined later in the file with comprehensive structure
 
 # Core helper functions (consolidated from utils/helpers.py)
 def format_currency(amount: float) -> str:
@@ -1166,6 +1132,8 @@ class HelpView(ui.View):
         await interaction.response.edit_message(embed=embed, view=None)
 
 # Custom help command with pagination
+# Note: Prefix commands are maintained for backward compatibility
+# Consider migrating to slash commands for better Discord integration
 @bot.command(name="help")
 async def help_command(ctx):
     is_admin = str(ctx.author.id) in ADMIN_IDS
@@ -1174,17 +1142,31 @@ async def help_command(ctx):
     await ctx.send(embed=embed, view=view)
 
 TRACKED_STOCKS_FILE = os.path.join('data', 'tracked_stocks.json')
+file_lock = threading.Lock()
 
 def load_tracked_stocks():
-    if not os.path.exists(TRACKED_STOCKS_FILE):
-        with open(TRACKED_STOCKS_FILE, 'w') as f:
-            json.dump({}, f)
-    with open(TRACKED_STOCKS_FILE, 'r') as f:
-        return json.load(f)
+    """Load tracked stocks data with file locking"""
+    with file_lock:
+        try:
+            if not os.path.exists(TRACKED_STOCKS_FILE):
+                os.makedirs(os.path.dirname(TRACKED_STOCKS_FILE), exist_ok=True)
+                with open(TRACKED_STOCKS_FILE, 'w') as f:
+                    json.dump({}, f)
+            with open(TRACKED_STOCKS_FILE, 'r') as f:
+                return json.load(f)
+        except (FileNotFoundError, json.JSONDecodeError) as e:
+            print(f"Error loading tracked stocks: {e}")
+            return {}
 
 def save_tracked_stocks(data):
-    with open(TRACKED_STOCKS_FILE, 'w') as f:
-        json.dump(data, f, indent=4)
+    """Save tracked stocks data with file locking"""
+    with file_lock:
+        try:
+            os.makedirs(os.path.dirname(TRACKED_STOCKS_FILE), exist_ok=True)
+            with open(TRACKED_STOCKS_FILE, 'w') as f:
+                json.dump(data, f, indent=4)
+        except (FileNotFoundError, IOError) as e:
+            print(f"Error saving tracked stocks: {e}")
 
 @bot.tree.command(name="trackstock", description="Track or untrack stocks in this channel")
 @app_commands.describe(
@@ -2178,8 +2160,10 @@ async def execute_sell_order(user_id: str, user_data: dict, symbol: str, shares:
         gain_loss = sale_value - invested_part
         print(f"AUTO_SELL executed for user {user_id}: {shares:.4f} shares of {symbol} at ${price:.2f} (${sale_value:.2f}, P&L: ${gain_loss:+.2f}) - {reason}")
     
+    except (ValueError, KeyError) as e:
+        print(f"Error executing sell order - data validation: {e}")
     except Exception as e:
-        print(f"Error executing sell order: {e}")
+        print(f"Error executing sell order - unexpected: {e}")
 
 
 
@@ -2196,83 +2180,94 @@ if not os.path.exists(DATA_FILE):
         json.dump({}, f)
 
 def get_user_data(user_id):
-    user_ref = db.reference(f'users/{user_id}')
-    user_data = user_ref.get()
+    """Get user data from Firebase with comprehensive error handling"""
+    try:
+        user_ref = db.reference(f'users/{user_id}')
+        user_data = user_ref.get()
 
-    # Enhanced user data structure with new features
-    default_data = {
-        "wallet": 0,
-        "bank": 0,
-        "fds": [],  # List of FD dicts: {amount, start, duration, rate, matured}
-        "last_salary_time": None,
-        "stocks": {},
-        "bank_interest_timestamp": None,
-        "streak": 0,
-        # New features
-        "nfts": {},  # {nft_id: {name, rarity, value, description, owner_time}}
-        "gems": 0,  # Gem currency for special purchases and rewards
-        "achievements": {},  # User achievements and progress
-        "last_gem_claim": None,  # Timestamp for daily gem claims
-        "auto_trading": {
-            "enabled": False,
-            "strategies": [],
-            "budget": 0,
-            "stop_loss": 0.1,
-            "take_profit": 0.2
-        },
-        "gambling": {
-            "total_won": 0,
-            "total_lost": 0,
-            "games_played": 0,
-            "last_daily_spin": None,
-            "vip_status": False,
-            "biggest_win": 0
-        },
-        "security": {
-            "ip_hash": None,
-            "suspicious_activity": 0,
-            "last_login": None,
-            "failed_attempts": 0
-        },
-        "analytics": {
-            "total_earned": 0,
-            "total_spent": 0,
-            "best_investment": 0,
-            "worst_investment": 0,
-            "trading_history": []
-        },
-        "social": {
-            "guild_contributions": 0,
-            "serverbank_contributions": 0,
-            "copy_trades": []
-        }
-    }
-
-    if not user_data:
-        user_data = default_data
-    else:
-        # Migrate old FD fields if present
-        if "fd" in user_data and user_data["fd"] > 0:
-            fd_obj = {
-                "amount": user_data["fd"],
-                "start": user_data.get("fd_timestamp", datetime.now(timezone.utc).isoformat()),
-                "duration": 7,  # default 7 days
-                "rate": 0.05,   # default 5% per day
-                "matured": False
+        # Enhanced user data structure with new features
+        default_data = {
+            "wallet": 0,
+            "bank": 0,
+            "fds": [],  # List of FD dicts: {amount, start, duration, rate, matured}
+            "last_salary_time": None,
+            "stocks": {},
+            "bank_interest_timestamp": None,
+            "streak": 0,
+            # New features
+            "nfts": {},  # {nft_id: {name, rarity, value, description, owner_time}}
+            "gems": 0,  # Gem currency for special purchases and rewards
+            "achievements": {},  # User achievements and progress
+            "last_gem_claim": None,  # Timestamp for daily gem claims
+            "auto_trading": {
+                "enabled": False,
+                "strategies": [],
+                "budget": 0,
+                "stop_loss": 0.1,
+                "take_profit": 0.2
+            },
+            "gambling": {
+                "total_won": 0,
+                "total_lost": 0,
+                "games_played": 0,
+                "last_daily_spin": None,
+                "vip_status": False,
+                "biggest_win": 0
+            },
+            "security": {
+                "ip_hash": None,
+                "suspicious_activity": 0,
+                "last_login": None,
+                "failed_attempts": 0
+            },
+            "analytics": {
+                "total_earned": 0,
+                "total_spent": 0,
+                "best_investment": 0,
+                "worst_investment": 0,
+                "trading_history": []
+            },
+            "social": {
+                "guild_contributions": 0,
+                "serverbank_contributions": 0,
+                "copy_trades": []
             }
-            user_data.setdefault("fds", []).append(fd_obj)
-            user_data["fd"] = 0
-            user_data["fd_timestamp"] = None
-        for key, value in default_data.items():
-            if key not in user_data:
-                user_data[key] = value
+        }
 
-    user_ref.set(user_data)
-    return user_data
+        if not user_data:
+            user_data = default_data
+        else:
+            # Migrate old FD fields if present
+            if "fd" in user_data and user_data["fd"] > 0:
+                fd_obj = {
+                    "amount": user_data["fd"],
+                    "start": user_data.get("fd_timestamp", datetime.now(timezone.utc).isoformat()),
+                    "duration": 7,  # default 7 days
+                    "rate": 0.05,   # default 5% per day
+                    "matured": False
+                }
+                user_data.setdefault("fds", []).append(fd_obj)
+                user_data["fd"] = 0
+                user_data["fd_timestamp"] = None
+            for key, value in default_data.items():
+                if key not in user_data:
+                    user_data[key] = value
+
+        user_ref.set(user_data)
+        return user_data
+    except Exception as e:
+        print(f"Error getting user data for {user_id}: {e}")
+        return default_data  # Return default data on error
 
 def update_user_data(user_id, user_data):
-    ref = db.reference(f'users/{user_id}')
-    ref.set(user_data)
+    """Update user data in Firebase with error handling"""
+    try:
+        ref = db.reference(f'users/{user_id}')
+        ref.set(user_data)
+        return True
+    except Exception as e:
+        print(f"Error updating user data for {user_id}: {e}")
+        return False
 
 def load_data():
     return db.reference('users').get() or {}
@@ -2341,7 +2336,11 @@ if setup_community_features:
                             result = await resp.json()
                             return result.get('c', 0)
                 return 0
-            except:
+            except aiohttp.ClientError as e:
+                print(f"HTTP error getting stock price for {symbol}: {e}")
+                return 0
+            except Exception as e:
+                print(f"Unexpected error getting stock price for {symbol}: {e}")
                 return 0
         
         setup_community_features(bot, get_user_data, update_user_data, db, get_stock_price)
@@ -10135,14 +10134,37 @@ async def on_ready():
         except Exception as e:
             print(f"❌ Failed to start performance monitoring: {e}")
         
-        # Start background tasks
+        # Start background tasks individually with better error handling
+        tasks_started = []
+        
+        # Start FD interest task
         try:
-            apply_fd_interest.start()
-            stock_tracking_loop.start()
-            automated_trading_loop.start()
-            print("✅ Background tasks started successfully")
+            if 'apply_fd_interest' in globals():
+                apply_fd_interest.start()
+                tasks_started.append("FD Interest")
         except Exception as e:
-            print(f"❌ Failed to start background tasks: {e}")
+            print(f"❌ Failed to start FD interest task: {e}")
+        
+        # Start stock tracking task
+        try:
+            if 'stock_tracking_loop' in globals():
+                stock_tracking_loop.start()
+                tasks_started.append("Stock Tracking")
+        except Exception as e:
+            print(f"❌ Failed to start stock tracking task: {e}")
+        
+        # Start automated trading task
+        try:
+            if 'automated_trading_loop' in globals():
+                automated_trading_loop.start()
+                tasks_started.append("Automated Trading")
+        except Exception as e:
+            print(f"❌ Failed to start automated trading task: {e}")
+        
+        if tasks_started:
+            print(f"✅ Background tasks started: {', '.join(tasks_started)}")
+        else:
+            print("⚠️ No background tasks were started")
         
         print(f"🤖 Bot is ready. Logged in as {bot.user}")
         print("📝 Note: Slash commands may take a few minutes to appear in Discord")
