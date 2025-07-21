@@ -26,6 +26,12 @@ class ClanSystem:
         self.bot = bot
         self.get_user_data = get_user_data_func
         self.update_user_data = update_user_data_func
+        
+        # Debug logging for db_ref parameter
+        logger.info(f"ClanSystem.__init__: db_ref type = {type(db_ref)}")
+        logger.info(f"ClanSystem.__init__: db_ref = {db_ref}")
+        logger.info(f"ClanSystem.__init__: has child method = {hasattr(db_ref, 'child')}")
+        
         self.db_ref = db_ref
         
         # Event types and their configurations
@@ -144,6 +150,22 @@ class ClanSystem:
     def get_user_clan(self, user_id):
         """Find which clan a user belongs to"""
         try:
+            # Comprehensive error reporting
+            if not hasattr(self, 'db_ref'):
+                logger.error(f"ClanSystem instance missing db_ref attribute")
+                print(f"Error finding user clan: ClanSystem instance missing db_ref attribute")
+                return None, None
+            
+            if self.db_ref is None:
+                logger.error(f"ClanSystem db_ref is None")
+                print(f"Error finding user clan: ClanSystem db_ref is None")
+                return None, None
+            
+            if not hasattr(self.db_ref, 'child'):
+                logger.error(f"Firebase reference missing child method. Type: {type(self.db_ref)}, Attributes: {dir(self.db_ref)}")
+                print(f"Error finding user clan: Firebase reference missing child method. Type: {type(self.db_ref)}")
+                return None, None
+            
             clans_ref = self.db_ref.child('clans')
             all_clans = clans_ref.get() or {}
             
@@ -153,6 +175,8 @@ class ClanSystem:
                         return clan_id, clan_data
             return None, None
         except Exception as e:
+            logger.error(f"Error finding user clan: {e}")
+            logger.error(f"db_ref type: {type(self.db_ref) if hasattr(self, 'db_ref') else 'NO_ATTRIBUTE'}")
             print(f"Error finding user clan: {e}")
             return None, None
 
@@ -266,12 +290,18 @@ class ClanSystem:
 def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
     """Setup clan system commands"""
     
+    logger.info(f"setup_clan_system: db_ref type = {type(db_ref)}")
+    logger.info(f"setup_clan_system: db_ref = {db_ref}")
+    logger.info(f"setup_clan_system: has child method = {hasattr(db_ref, 'child')}")
+    
     clan_system = ClanSystem(bot, get_user_data_func, update_user_data_func, db_ref)
     
     @bot.tree.command(name="clan_create", description="Create a new clan")
     @app_commands.describe(name="Name of the clan", tag="3-4 letter clan tag (optional)")
     async def clan_create(interaction: discord.Interaction, name: str, tag: str = None):
         """Create a new clan"""
+        response_sent = False
+        
         try:
             user_id = interaction.user.id
             
@@ -282,6 +312,7 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
                     f"❌ You're already in clan '{existing_clan.get('name', 'Unknown')}'! Leave your current clan first.",
                     ephemeral=True
                 )
+                response_sent = True
                 return
             
             # Validate clan name
@@ -290,6 +321,7 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
                     "❌ Clan name must be between 3 and 30 characters!",
                     ephemeral=True
                 )
+                response_sent = True
                 return
             
             # Validate tag if provided
@@ -299,6 +331,7 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
                         "❌ Clan tag must be between 2 and 5 characters!",
                         ephemeral=True
                     )
+                    response_sent = True
                     return
                 tag = tag.upper()
             
@@ -313,12 +346,14 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
                             f"❌ Clan name '{name}' is already taken!",
                             ephemeral=True
                         )
+                        response_sent = True
                         return
                     if tag and clan_data.get('tag', '').upper() == tag:
                         await interaction.response.send_message(
                             f"❌ Clan tag '{tag}' is already taken!",
                             ephemeral=True
                         )
+                        response_sent = True
                         return
             
             # Create clan
@@ -432,22 +467,35 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
                 embed.set_footer(text="Use /clan_info to view your clan anytime")
                 
                 await interaction.response.send_message(embed=embed)
+                response_sent = True
             else:
                 await interaction.response.send_message(
                     "❌ Failed to create clan. Please try again later.",
                     ephemeral=True
                 )
+                response_sent = True
                 
         except Exception as e:
             print(f"Error in clan_create: {e}")
-            await interaction.response.send_message(
-                "❌ An error occurred while creating the clan!",
-                ephemeral=True
-            )
+            # Only send error response if we haven't already sent one
+            if not response_sent:
+                try:
+                    await interaction.response.send_message(
+                        "❌ An error occurred while creating the clan!",
+                        ephemeral=True
+                    )
+                except discord.errors.InteractionResponded:
+                    # If interaction was already responded to, use followup
+                    await interaction.followup.send(
+                        "❌ An error occurred while creating the clan!",
+                        ephemeral=True
+                    )
 
     @bot.tree.command(name="clan_info", description="View information about your clan")
     async def clan_info(interaction: discord.Interaction):
         """Display clan information"""
+        response_sent = False
+        
         try:
             user_id = interaction.user.id
             clan_id, clan_data = clan_system.get_user_clan(user_id)
@@ -457,6 +505,7 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
                     "❌ You're not in a clan! Use `/clan_create` to create one or get invited to join.",
                     ephemeral=True
                 )
+                response_sent = True
                 return
             
             # Calculate clan net worth
@@ -548,15 +597,24 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
             
         except Exception as e:
             print(f"Error in clan_info: {e}")
-            await interaction.response.send_message(
-                "❌ An error occurred while fetching clan information!",
-                ephemeral=True
-            )
+            if not response_sent:
+                try:
+                    await interaction.response.send_message(
+                        "❌ An error occurred while fetching clan information!",
+                        ephemeral=True
+                    )
+                except discord.errors.InteractionResponded:
+                    await interaction.followup.send(
+                        "❌ An error occurred while fetching clan information!",
+                        ephemeral=True
+                    )
 
     @bot.tree.command(name="clan_invite", description="Invite a user to your clan")
     @app_commands.describe(user="User to invite to your clan")
     async def clan_invite(interaction: discord.Interaction, user: discord.User):
         """Invite a user to the clan"""
+        response_sent = False
+        
         try:
             user_id = interaction.user.id
             target_id = user.id
@@ -568,6 +626,7 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
                     "❌ You're not in a clan! Create one first with `/clan_create`.",
                     ephemeral=True
                 )
+                response_sent = True
                 return
             
             # Check if user has permission to invite
@@ -682,6 +741,8 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
     @app_commands.describe(amount="Amount to deposit into clan bank")
     async def clan_deposit(interaction: discord.Interaction, amount: float):
         """Deposit money into clan bank"""
+        response_sent = False
+        
         try:
             user_id = interaction.user.id
             
@@ -692,6 +753,7 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
                     "❌ You're not in a clan! Join one first.",
                     ephemeral=True
                 )
+                response_sent = True
                 return
             
             # Validate amount
@@ -700,6 +762,7 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
                     "❌ Amount must be greater than 0!",
                     ephemeral=True
                 )
+                response_sent = True
                 return
             
             # Check user's wallet balance
@@ -709,6 +772,7 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
                     f"❌ Insufficient funds! You have ${user_data.get('wallet', 0):,.2f} in your wallet.",
                     ephemeral=True
                 )
+                response_sent = True
                 return
             
             # Check daily withdrawal limits
@@ -726,6 +790,7 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
                     f"❌ Daily deposit limit exceeded! You can deposit ${max_daily_deposit - today_deposits:,.2f} more today.",
                     ephemeral=True
                 )
+                response_sent = True
                 return
             
             # Update user's wallet
@@ -800,6 +865,7 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
                     )
                 
                 await interaction.response.send_message(embed=embed)
+                response_sent = True
             else:
                 # Refund user if clan update failed
                 user_data['wallet'] += amount
@@ -808,18 +874,30 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
                     "❌ Failed to deposit. Please try again later.",
                     ephemeral=True
                 )
+                response_sent = True
                 
         except Exception as e:
             print(f"Error in clan_deposit: {e}")
-            await interaction.response.send_message(
-                "❌ An error occurred while depositing!",
-                ephemeral=True
-            )
+            # Only send error response if we haven't already sent one
+            if not response_sent:
+                try:
+                    await interaction.response.send_message(
+                        "❌ An error occurred while depositing!",
+                        ephemeral=True
+                    )
+                except discord.errors.InteractionResponded:
+                    # If interaction was already responded to, use followup
+                    await interaction.followup.send(
+                        "❌ An error occurred while depositing!",
+                        ephemeral=True
+                    )
 
     @bot.tree.command(name="clan_withdraw", description="Withdraw money from your clan bank")
     @app_commands.describe(amount="Amount to withdraw from clan bank")
     async def clan_withdraw(interaction: discord.Interaction, amount: float):
         """Withdraw money from clan bank"""
+        response_sent = False
+        
         try:
             user_id = interaction.user.id
             
@@ -830,6 +908,7 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
                     "❌ You're not in a clan! Join one first.",
                     ephemeral=True
                 )
+                response_sent = True
                 return
             
             # Validate amount
@@ -838,6 +917,7 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
                     "❌ Amount must be greater than 0!",
                     ephemeral=True
                 )
+                response_sent = True
                 return
             
             # Check user's role and permissions
@@ -853,6 +933,7 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
                     "❌ Only clan leaders and officers can withdraw from the clan bank!",
                     ephemeral=True
                 )
+                response_sent = True
                 return
             
             # Check withdrawal limits for officers
@@ -862,6 +943,7 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
                         "❌ Officers don't have withdrawal permissions in this clan!",
                         ephemeral=True
                     )
+                    response_sent = True
                     return
                 
                 withdraw_limit = officer_perms.get('withdraw_limit', 25000)
@@ -870,6 +952,7 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
                         f"❌ Officers can only withdraw up to ${withdraw_limit:,.2f} at a time!",
                         ephemeral=True
                     )
+                    response_sent = True
                     return
             
             # Check clan bank balance
@@ -879,6 +962,7 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
                     f"❌ Insufficient clan bank funds! Bank balance: ${current_bank:,.2f}",
                     ephemeral=True
                 )
+                response_sent = True
                 return
             
             # Check daily withdrawal limits
@@ -894,6 +978,7 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
                     f"❌ Daily withdrawal limit exceeded! ${max_daily_withdrawals - today_withdrawals:,.2f} remaining today.",
                     ephemeral=True
                 )
+                response_sent = True
                 return
             
             # Update user's wallet
@@ -946,6 +1031,7 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
                 )
                 
                 await interaction.response.send_message(embed=embed)
+                response_sent = True
             else:
                 # Refund user if clan update failed
                 user_data['wallet'] -= amount
@@ -954,17 +1040,28 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
                     "❌ Failed to withdraw. Please try again later.",
                     ephemeral=True
                 )
+                response_sent = True
                 
         except Exception as e:
             print(f"Error in clan_withdraw: {e}")
-            await interaction.response.send_message(
-                "❌ An error occurred while withdrawing!",
-                ephemeral=True
-            )
+            # Only send error response if we haven't already sent one
+            if not response_sent:
+                try:
+                    await interaction.response.send_message(
+                        "❌ An error occurred while withdrawing!",
+                        ephemeral=True
+                    )
+                except discord.errors.InteractionResponded:
+                    # If interaction was already responded to, use followup
+                    await interaction.followup.send(
+                        "❌ An error occurred while withdrawing!",
+                        ephemeral=True
+                    )
 
     @bot.tree.command(name="clan_leaderboard", description="View the clan leaderboard")
     async def clan_leaderboard(interaction: discord.Interaction):
         """Display clan leaderboard"""
+        response_sent = False
         try:
             # Get all clans
             clans_ref = clan_system.db_ref.child('clans')
@@ -975,6 +1072,7 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
                     "❌ No clans found! Be the first to create one with `/clan_create`.",
                     ephemeral=True
                 )
+                response_sent = True
                 return
             
             # Calculate net worth for each clan and sort
@@ -1040,12 +1138,22 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
             embed.set_footer(text="Rankings update in real-time based on clan net worth")
             
             await interaction.response.send_message(embed=embed)
+            response_sent = True
             
         except Exception as e:
             print(f"Error in clan_leaderboard: {e}")
-            await interaction.response.send_message(
-                "❌ An error occurred while loading the leaderboard!",
-                ephemeral=True
-            )
+            # Only send error response if we haven't already sent one
+            if not response_sent:
+                try:
+                    await interaction.response.send_message(
+                        "❌ An error occurred while loading the leaderboard!",
+                        ephemeral=True
+                    )
+                except discord.errors.InteractionResponded:
+                    # If interaction was already responded to, use followup
+                    await interaction.followup.send(
+                        "❌ An error occurred while loading the leaderboard!",
+                        ephemeral=True
+                    )
 
     return clan_system
