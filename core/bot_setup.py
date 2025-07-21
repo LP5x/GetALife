@@ -171,8 +171,9 @@ async def setup_all_modules(bot: commands.Bot):
                         # Most feature modules need these parameters
                         if setup_function_name in ['setup_clan_system', 'setup_nft_system', 
                                                  'setup_enhanced_games', 'setup_premium_economy']:
-                            setup_function(bot, db_manager.get_user_data, 
-                                         db_manager.update_user_data, db_manager.db_ref)
+                            # Import synchronous wrappers for clan system compatibility
+                            from utils.database import sync_get_user_data, sync_update_user_data
+                            setup_function(bot, sync_get_user_data, sync_update_user_data, db_manager.db_ref)
                         elif setup_function_name == 'setup_community_features':
                             # This one needs an additional parameter
                             setup_function(bot, db_manager.get_user_data, 

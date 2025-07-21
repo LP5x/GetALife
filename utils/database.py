@@ -26,7 +26,10 @@ class DatabaseManager:
         """Get database reference for compatibility with feature modules"""
         if self.db is None:
             self._initialize_connection()
-        return self.db
+        if self.db is None:
+            raise ConnectionError("Database connection not available")
+        # Return the root reference - clan system will call .child() on this
+        return self.db.reference()
     
     def _initialize_connection(self):
         """Initialize database connection"""
@@ -318,3 +321,61 @@ def get_db_manager() -> DatabaseManager:
     if db_manager is None:
         db_manager = DatabaseManager()
     return db_manager
+
+# Synchronous wrapper functions for compatibility with existing systems
+def sync_get_user_data(user_id: int) -> Dict[str, Any]:
+    """Synchronous wrapper for get_user_data"""
+    import asyncio
+    db_manager = get_db_manager()
+    try:
+        # Try to get the current event loop
+        loop = asyncio.get_event_loop()
+        if loop.is_running():
+            # If we're already in an async context, we need to use a different approach
+            # For now, use direct Firebase calls as a fallback
+            try:
+                user_ref = db_manager._get_reference(f'users/{user_id}')
+                user_data = user_ref.get()
+                if user_data is None:
+                    user_data = db_manager._create_default_user_data()
+                    user_ref.set(user_data)
+                return user_data
+            except Exception as e:
+                logger.error(f"Error in sync_get_user_data fallback for {user_id}: {e}")
+                return db_manager._create_default_user_data()
+        else:
+            # Not in async context, can run async function
+            return loop.run_until_complete(db_manager.get_user_data(user_id))
+    except RuntimeError:
+        # No event loop, create a new one
+        return asyncio.run(db_manager.get_user_data(user_id))
+    except Exception as e:
+        logger.error(f"Error in sync_get_user_data for {user_id}: {e}")
+        return db_manager._create_default_user_data()
+
+def sync_update_user_data(user_id: int, user_data: Dict[str, Any]) -> bool:
+    """Synchronous wrapper for update_user_data"""
+    import asyncio
+    db_manager = get_db_manager()
+    try:
+        # Try to get the current event loop
+        loop = asyncio.get_event_loop()
+        if loop.is_running():
+            # If we're already in an async context, use direct Firebase calls as fallback
+            try:
+                user_ref = db_manager._get_reference(f'users/{user_id}')
+                user_ref.set(user_data)
+                logger.info(f"Updated user data for {user_id}")
+                return True
+            except Exception as e:
+                logger.error(f"Error in sync_update_user_data fallback for {user_id}: {e}")
+                return False
+        else:
+            # Not in async context, can run async function
+            return loop.run_until_complete(db_manager.update_user_data(user_id, user_data))
+    except RuntimeError:
+        # No event loop, create a new one
+        return asyncio.run(db_manager.update_user_data(user_id, user_data))
+    except Exception as e:
+        logger.error(f"Error in sync_update_user_data for {user_id}: {e}")
+        return False

@@ -7,6 +7,9 @@ from datetime import datetime, timedelta
 import asyncio
 import random
 import uuid
+import logging
+
+logger = logging.getLogger(__name__)
 
 # Initialize Firebase (adjust path as needed)
 try:
@@ -300,7 +303,7 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
                 tag = tag.upper()
             
             # Check if clan name already exists
-            clans_ref = db_ref.child('clans')
+            clans_ref = clan_system.db_ref.child('clans')
             all_clans = clans_ref.get() or {}
             
             for clan_id, clan_data in all_clans.items():

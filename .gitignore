@@ -209,9 +209,9 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
-<<<<<<< HEAD
 
 # Ignore data folder for persistence
 /data/
-=======
->>>>>>> 69a6803ec54cf2524f7d01548d68dc2086338cab
+
+# Ignore Kiro/Claude development artifacts
+.kiro/
