@@ -1,0 +1,246 @@
+"""
+Bot setup and initialization for GetAlife Discord Bot
+Handles bot creation and module loading
+"""
+
+import discord
+from discord.ext import commands
+import logging
+
+from config.settings import COMMAND_PREFIX, DISCORD_INTENTS
+from config.database import initialize_firebase, test_database_connection
+from utils.database import get_db_manager
+
+logger = logging.getLogger(__name__)
+
+def create_bot() -> commands.Bot:
+    """Create and configure the Discord bot instance"""
+    
+    # Configure intents
+    intents = discord.Intents.default()
+    for intent_name, enabled in DISCORD_INTENTS.items():
+        setattr(intents, intent_name, enabled)
+    
+    # Create bot instance
+    bot = commands.Bot(
+        command_prefix=COMMAND_PREFIX,
+        intents=intents,
+        help_command=None  # We'll implement custom help
+    )
+    
+    # Add bot event handlers
+    setup_bot_events(bot)
+    
+    return bot
+
+def setup_bot_events(bot: commands.Bot):
+    """Setup bot event handlers"""
+    
+    @bot.event
+    async def on_ready():
+        """Bot ready event handler"""
+        logger.info(f'{bot.user} has connected to Discord!')
+        logger.info(f'Bot is in {len(bot.guilds)} guilds')
+        
+        # Test database connection
+        if test_database_connection():
+            logger.info("Database connection verified")
+        else:
+            logger.warning("Database connection test failed")
+        
+        # Sync slash commands
+        try:
+            synced = await bot.tree.sync()
+            logger.info(f"Synced {len(synced)} slash commands")
+        except Exception as e:
+            logger.error(f"Failed to sync slash commands: {e}")
+    
+    @bot.event
+    async def on_command_error(ctx, error):
+        """Global command error handler"""
+        if isinstance(error, commands.CommandNotFound):
+            return  # Ignore command not found errors
+        
+        logger.error(f"Command error in {ctx.command}: {error}")
+        
+        # Send user-friendly error message
+        embed = discord.Embed(
+            title="❌ Command Error",
+            description="An error occurred while processing your command.",
+            color=0xFF0000
+        )
+        
+        try:
+            await ctx.send(embed=embed)
+        except:
+            pass  # Ignore if we can't send the error message
+    
+    @bot.event
+    async def on_application_command_error(interaction, error):
+        """Global slash command error handler"""
+        logger.error(f"Slash command error: {error}")
+        
+        embed = discord.Embed(
+            title="❌ Command Error",
+            description="An error occurred while processing your command.",
+            color=0xFF0000
+        )
+        
+        try:
+            if interaction.response.is_done():
+                await interaction.followup.send(embed=embed, ephemeral=True)
+            else:
+                await interaction.response.send_message(embed=embed, ephemeral=True)
+        except:
+            pass  # Ignore if we can't send the error message
+
+async def setup_all_modules(bot: commands.Bot):
+    """Setup all bot modules and commands with graceful degradation"""
+    
+    # Get feature flags from bot instance (set by main.py)
+    feature_flags = getattr(bot, 'feature_flags', {})
+    
+    # Module configuration with feature flags
+    modules_config = {
+        'core_commands': {
+            'enabled': feature_flags.get('ENABLE_CORE_COMMANDS', True),
+            'critical': True,
+            'modules': [
+                ('commands.basic', 'setup_basic_commands'),
+                ('commands.banking', 'setup_banking_commands'),
+                ('commands.games', 'setup_gaming_commands'),
+                ('commands.trading', 'setup_trading_commands'),
+            ]
+        },
+        'feature_modules': {
+            'enabled': feature_flags.get('ENABLE_FEATURE_MODULES', True),
+            'critical': False,
+            'modules': [
+                ('features.clan_system', 'setup_clan_system'),
+                ('features.nft_system', 'setup_nft_system'),
+                ('features.enhanced_games', 'setup_enhanced_games'),
+                ('features.premium_economy', 'setup_premium_economy'),
+                ('features.community_features', 'setup_community_features'),
+                ('features.advanced_trading', 'setup_advanced_trading'),
+                ('features.stock_news', 'setup_stock_news_commands'),
+            ]
+        },
+        'clan_features': {
+            'enabled': feature_flags.get('ENABLE_CLAN_FEATURES', True),
+            'critical': False,
+            'modules': [
+                # Note: clan_integration provides comprehensive clan system
+                # but conflicts with individual clan modules, so it's disabled
+                # when other clan features are loaded
+                # ('features.clan_integration', 'setup_complete_clan_system'),
+            ]
+        }
+    }
+    
+    try:
+        # Initialize database
+        logger.info("Initializing database...")
+        initialize_firebase()
+        
+        # Initialize database manager
+        db_manager = get_db_manager()
+        if not db_manager.test_connection():
+            logger.warning("Database connection test failed during setup")
+        
+        # Setup modules with graceful degradation
+        successful_modules = []
+        failed_modules = []
+        
+        for category_name, category_config in modules_config.items():
+            if not category_config['enabled']:
+                logger.info(f"Skipping disabled module category: {category_name}")
+                continue
+                
+            logger.info(f"Setting up {category_name}...")
+            
+            for module_path, setup_function_name in category_config['modules']:
+                try:
+                    # Dynamic import
+                    module = __import__(module_path, fromlist=[setup_function_name])
+                    setup_function = getattr(module, setup_function_name)
+                    
+                    # Call setup function with appropriate parameters
+                    if category_name == 'core_commands':
+                        setup_function(bot)
+                    elif category_name == 'feature_modules':
+                        # Most feature modules need these parameters
+                        if setup_function_name in ['setup_clan_system', 'setup_nft_system', 
+                                                 'setup_enhanced_games', 'setup_premium_economy']:
+                            setup_function(bot, db_manager.get_user_data, 
+                                         db_manager.update_user_data, db_manager.db_ref)
+                        elif setup_function_name == 'setup_community_features':
+                            # This one needs an additional parameter
+                            setup_function(bot, db_manager.get_user_data, 
+                                         db_manager.update_user_data, db_manager.db_ref, None)
+                        elif setup_function_name == 'setup_advanced_trading':
+                            # This one needs finnhub API key
+                            import os
+                            finnhub_key = os.getenv('FINNHUB_API_KEY', '')
+                            setup_function(bot, db_manager.get_user_data, 
+                                         db_manager.update_user_data, db_manager.db_ref, finnhub_key)
+                        elif setup_function_name == 'setup_stock_news_commands':
+                            setup_function(bot)
+                    elif category_name == 'clan_features':
+                        setup_function(bot, db_manager.get_user_data, 
+                                     db_manager.update_user_data, db_manager.db_ref)
+                    
+                    successful_modules.append(f"{module_path}.{setup_function_name}")
+                    logger.info(f"✓ Successfully loaded: {module_path}")
+                    
+                except ImportError as e:
+                    error_msg = f"Import error in {module_path}: {e}"
+                    failed_modules.append((f"{module_path}.{setup_function_name}", error_msg))
+                    
+                    if category_config['critical']:
+                        logger.error(f"Critical module failed: {error_msg}")
+                        raise
+                    else:
+                        logger.warning(f"Optional module failed: {error_msg}")
+                        
+                except AttributeError as e:
+                    error_msg = f"Setup function not found in {module_path}: {e}"
+                    failed_modules.append((f"{module_path}.{setup_function_name}", error_msg))
+                    
+                    if category_config['critical']:
+                        logger.error(f"Critical module setup failed: {error_msg}")
+                        raise
+                    else:
+                        logger.warning(f"Optional module setup failed: {error_msg}")
+                        
+                except Exception as e:
+                    error_msg = f"Unexpected error in {module_path}: {e}"
+                    failed_modules.append((f"{module_path}.{setup_function_name}", error_msg))
+                    
+                    if category_config['critical']:
+                        logger.error(f"Critical module crashed: {error_msg}")
+                        raise
+                    else:
+                        logger.warning(f"Optional module crashed: {error_msg}")
+        
+        # Log summary
+        logger.info(f"Module setup completed: {len(successful_modules)} successful, {len(failed_modules)} failed")
+        
+        if successful_modules:
+            logger.info("Successfully loaded modules:")
+            for module in successful_modules:
+                logger.info(f"  ✓ {module}")
+        
+        if failed_modules:
+            logger.warning("Failed modules (gracefully degraded):")
+            for module, error in failed_modules:
+                logger.warning(f"  ✗ {module}: {error}")
+        
+        # Store module status for runtime access
+        bot.loaded_modules = successful_modules
+        bot.failed_modules = failed_modules
+        
+        logger.info("All modules setup completed with graceful degradation")
+        
+    except Exception as e:
+        logger.error(f"Critical failure during module setup: {e}")
+        raise
