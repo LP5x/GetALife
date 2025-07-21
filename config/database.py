@@ -39,7 +39,8 @@ def initialize_firebase():
 def get_db_reference():
     """Get cached database reference"""
     try:
-        return db
+        initialize_firebase()
+        return db.reference()
     except Exception as e:
         logger.error(f"Failed to get database reference: {e}")
         raise
