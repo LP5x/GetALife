@@ -1238,25 +1238,11 @@ def setup_trading_commands(bot):
         
         await ctx.send(embed=embed)
 
-    # Slash command versions
-    @bot.tree.command(name="stock", description="Get the current price of a stock symbol")
-    @app_commands.describe(symbol="Stock symbol (e.g. AAPL)")
-    async def stock_slash(interaction: discord.Interaction, symbol: str):
-        url = f'https://finnhub.io/api/v1/quote?symbol={symbol.upper()}&token={FINNHUB_API_KEY}'
-        async with aiohttp.ClientSession() as session:
-            async with session.get(url) as resp:
-                if resp.status == 200:
-                    result = await resp.json()
-                    if result.get('c'):
-                        await interaction.response.send_message(f"Current price of {symbol.upper()}: ${result['c']}")
-                    else:
-                        await interaction.response.send_message("Invalid stock symbol.")
-                else:
-                    await interaction.response.send_message("Error fetching stock data.")
-
-    @bot.tree.command(name="invest", description="Invest money in a stock")
+    # Removed duplicate stock slash command - already defined above at line 497
+    
+    @bot.tree.command(name="invest_direct", description="Direct stock investment (legacy)")
     @app_commands.describe(symbol="Stock symbol", amount="Amount to invest")
-    async def invest_slash(interaction: discord.Interaction, symbol: str, amount: float):
+    async def invest_direct_slash(interaction: discord.Interaction, symbol: str, amount: float):
         data = get_user_data(interaction.user.id)
         if data['wallet'] < amount:
             await interaction.response.send_message(f"Insufficient wallet balance. You have ${data['wallet']:,.2f}", ephemeral=True)

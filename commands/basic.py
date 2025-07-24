@@ -991,7 +991,7 @@ def setup_basic_commands(bot):
         else:
             await ctx.send(embed=embed)
 
-    @bot.tree.command(name="balance", description="Display comprehensive financial dashboard with wallet, bank, FDs, stocks, net worth and salary streak")
+    @bot.tree.command(name="balance", description="View your wallet and bank balances")
     async def balance_slash(interaction: discord.Interaction):
         """Display comprehensive financial dashboard showing wallet, bank, fixed deposits, stocks, and net worth with interactive refresh functionality."""
         from utils.interaction_helpers import InteractionTimeout, safe_respond
