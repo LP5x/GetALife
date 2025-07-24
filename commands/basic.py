@@ -628,9 +628,9 @@ class HelpView(ui.View):
                 inline=False
             ),
             
-            # Page 3: NFTs  26 Marketplace
+            # Page 3: NFTs 26 Marketplace
             discord.Embed(
-                title="🖼️ GetAlife Bot Help - NFTs  26 Marketplace",
+                title="🖼️ GetAlife Bot Help - NFTs 26 Marketplace",
                 description="Trade, collect, and manage digital assets",
                 color=discord.Color.purple()
             ).add_field(
@@ -681,9 +681,9 @@ class HelpView(ui.View):
                 ),
                 inline=False
             ),
-            # Page 5: Social  26 Advanced Features
+            # Page 5: Social 26 Advanced Features
             discord.Embed(
-                title="🌟 GetAlife Bot Help - Social  26 Advanced Features",
+                title="🌟 GetAlife Bot Help - Social 26 Advanced Features",
                 description="Community features, achievements, and premium economy",
                 color=discord.Color.orange()
             ).add_field(
@@ -705,7 +705,7 @@ class HelpView(ui.View):
                 ),
                 inline=False
             ).add_field(
-                name="📰 News  26 Analysis",
+                name="📰 News 26 Analysis",
                 value=(
                     "`!stock_news <symbol>` / `/stock_news` - Get stock news\n"
                     "`!predict <symbol>` / `/predict` - Stock sentiment analysis\n"
