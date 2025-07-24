@@ -130,9 +130,8 @@ async def setup_all_modules(bot: commands.Bot):
             'critical': False,
             'modules': [
                 # Note: clan_integration provides comprehensive clan system
-                # but conflicts with individual clan modules, so it's disabled
-                # when other clan features are loaded
-                # ('features.clan_integration', 'setup_complete_clan_system'),
+                # but conflicts with individual clan modules, so it's enabled now
+                ('features.clan_integration', 'setup_complete_clan_system'),
             ]
         }
     }

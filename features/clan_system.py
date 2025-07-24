@@ -11,15 +11,16 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-# Initialize Firebase (adjust path as needed)
+# Firebase should already be initialized in bot.py or database.py
+# No need to initialize it again here
 try:
-    # Initialize Firebase Realtime Database
-    # firebase_admin.initialize_app(cred, {
-    #     'databaseURL': 'https://getalife-discord-default-rtdb.asia-southeast1.firebasedatabase.app/'
-    # })
-    pass
-except:
-    pass
+    # Just check if Firebase is initialized
+    if not firebase_admin._apps:
+        logger.warning("Firebase not initialized before clan system setup")
+    else:
+        logger.info("Firebase already initialized for clan system")
+except Exception as e:
+    logger.error(f"Error checking Firebase initialization: {e}")
 
 class ClanSystem:
     def __init__(self, bot, get_user_data_func, update_user_data_func, db_ref):
