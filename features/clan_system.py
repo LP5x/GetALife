@@ -181,7 +181,7 @@ class ClanSystem:
             print(f"Error finding user clan: {e}")
             return None, None
 
-    def calculate_clan_net_worth(self, clan_data):
+    async def calculate_clan_net_worth(self, clan_data):
         """Calculate total clan net worth"""
         try:
             total_worth = 0
@@ -192,7 +192,7 @@ class ClanSystem:
             # Add all member net worth
             members = clan_data.get('members', {})
             for member_id in members:
-                user_data = self.get_user_data(int(member_id))
+                user_data = await self.get_user_data(int(member_id))
                 if user_data:
                     # Wallet + Bank
                     total_worth += user_data.get('wallet', 0)
@@ -1162,7 +1162,7 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
             clan_rankings = []
             for clan_id, clan_data in all_clans.items():
                 if isinstance(clan_data, dict):
-                    net_worth = clan_system.calculate_clan_net_worth(clan_data)
+                    net_worth = await clan_system.calculate_clan_net_worth(clan_data)
                     clan_rankings.append({
                         'id': clan_id,
                         'name': clan_data.get('name', 'Unknown'),
