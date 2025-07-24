@@ -310,9 +310,9 @@ class AnalyticsView(ui.View):
 def setup_banking_commands(bot):
     """Setup function to register all banking and financial commands"""
     
-    @bot.command(aliases=['dbk'])
+    @bot.command(aliases=['dbk', 'bankdeposit', 'bd'])
     async def deposit_bank(ctx, amount):
-        """Deposit money from wallet to bank"""
+        """Deposit money from wallet to bank account with 1% daily interest. Supports k/m/b/t suffixes (e.g., 5k, 2.5m)."""
         try:
             parsed_amount = parse_amount(amount)
             if parsed_amount <= 0:
@@ -331,9 +331,9 @@ def setup_banking_commands(bot):
         update_user_data(ctx.author.id, data)
         await ctx.send(f"Deposited ${parsed_amount:,.2f} into bank.")
 
-    @bot.command(aliases=['wbk'])
+    @bot.command(aliases=['wbk', 'bankwithdraw', 'bw'])
     async def withdraw_bank(ctx, amount):
-        """Withdraw money from bank to wallet"""
+        """Withdraw money from bank account to wallet. Supports k/m/b/t suffixes (e.g., 5k, 2.5m)."""
         try:
             parsed_amount = parse_amount(amount)
             if parsed_amount <= 0:
@@ -352,10 +352,11 @@ def setup_banking_commands(bot):
         update_user_data(ctx.author.id, data)
         await ctx.send(f"Withdrew ${parsed_amount:,.2f} from bank to wallet.")
 
-    @bot.command(aliases=['dfd'])
+    @bot.command(aliases=['dfd', 'fd', 'fixeddeposit', 'term'])
     async def deposit_fd(ctx, amount, duration: int = 7):
         """
-        Deposit money into a Fixed Deposit. Optionally specify duration in days (default 7).
+        Deposit money into Fixed Deposit with tiered interest rates: 5% (<30d), 7% (30-59d), 10% (60d+).
+        Duration: 1-365 days (default 7). Supports k/m/b/t suffixes.
         Usage: !deposit_fd <amount> [duration]
         """
         try:
@@ -396,9 +397,9 @@ def setup_banking_commands(bot):
         update_user_data(ctx.author.id, data)
         await ctx.send(f"FD created: ${parsed_amount:,.2f} for {duration}d at {rate*100:.2f}%/day. Matures on {mature_time.date()}.")
 
-    @bot.command(aliases=['wfd'])
+    @bot.command(aliases=['wfd', 'fdwithdraw', 'fdw'])
     async def withdraw_fd(ctx, fd_number: int = None):
-        """Withdraw a specific FD by number or all FDs if no number specified"""
+        """Withdraw Fixed Deposit by number (see !fd_status for list) or all FDs if no number specified. Early withdrawal incurs 20% penalty."""
         data = get_user_data(ctx.author.id)
         fds = data.get("fds", [])
         active_fds = [i for i, fd in enumerate(fds) if not fd.get("isWithdrawn", False)]
@@ -458,13 +459,13 @@ def setup_banking_commands(bot):
 
     @bot.command(aliases=['fds'])
     async def fd_status(ctx):
-        """Show detailed status of all your Fixed Deposits"""
+        """Display detailed status of all active Fixed Deposits showing amounts, interest rates, duration, and time remaining until maturity."""
         embed = await create_fd_status_embed(ctx.author.id)
         await ctx.send(embed=embed)
 
     @bot.command(name="analytics", aliases=["stats", "performance"])
     async def analytics_command(ctx):
-        """Show detailed analytics and performance metrics"""
+        """Display comprehensive financial analytics dashboard with net profit calculations, trading history, and performance metrics."""
         data = get_user_data(ctx.author.id)
         analytics = data.get("analytics", {})
         
@@ -505,8 +506,8 @@ def setup_banking_commands(bot):
         await ctx.send(embed=embed, view=view)
 
     # Slash command versions
-    @bot.tree.command(name="deposit_bank", description="Deposit money from wallet to bank")
-    @app_commands.describe(amount="Amount to deposit")
+    @bot.tree.command(name="deposit_bank", description="Deposit money from wallet to bank with 1% daily interest")
+    @app_commands.describe(amount="Amount to deposit (supports decimal values)")
     async def deposit_bank_slash(interaction: discord.Interaction, amount: float):
         data = get_user_data(interaction.user.id)
         if data['wallet'] < amount:
@@ -517,8 +518,8 @@ def setup_banking_commands(bot):
         update_user_data(interaction.user.id, data)
         await interaction.response.send_message(f"Deposited ${amount} into bank.", ephemeral=True)
 
-    @bot.tree.command(name="withdraw_bank", description="Withdraw money from bank to wallet")
-    @app_commands.describe(amount="Amount to withdraw")
+    @bot.tree.command(name="withdraw_bank", description="Withdraw money from bank account to wallet")
+    @app_commands.describe(amount="Amount to withdraw (supports decimal values)")
     async def withdraw_bank_slash(interaction: discord.Interaction, amount: float):
         data = get_user_data(interaction.user.id)
         if data['bank'] < amount:
@@ -529,8 +530,8 @@ def setup_banking_commands(bot):
         update_user_data(interaction.user.id, data)
         await interaction.response.send_message(f"Withdrew ${amount} from bank to wallet.", ephemeral=True)
 
-    @bot.tree.command(name="deposit_fd", description="Deposit money from wallet to fixed deposit")
-    @app_commands.describe(amount="Amount to deposit in FD", duration="Duration in days (1-365)")
+    @bot.tree.command(name="deposit_fd", description="Create Fixed Deposit with tiered interest: 5% (<30d), 7% (30-59d), 10% (60d+)")
+    @app_commands.describe(amount="Amount to deposit in FD (supports decimal values)", duration="Duration in days (1-365, default 7)")
     async def deposit_fd_slash(interaction: discord.Interaction, amount: float, duration: int = 7):
         """
         Deposit money into a Fixed Deposit. Optionally specify duration in days (default 7).
@@ -566,8 +567,8 @@ def setup_banking_commands(bot):
         update_user_data(interaction.user.id, data)
         await interaction.response.send_message(f"FD created: ${amount:,.2f} for {duration}d at {rate*100:.2f}%/day. Matures on {mature_time.date()}.", ephemeral=True)
 
-    @bot.tree.command(name="withdraw_fd", description="Withdraw a specific FD by number")
-    @app_commands.describe(fd_number="FD number to withdraw (see /fd_status)")
+    @bot.tree.command(name="withdraw_fd", description="Withdraw Fixed Deposit by number (early withdrawal has 20% penalty)")
+    @app_commands.describe(fd_number="FD number to withdraw (see /fd_status for list, omit to see options)")
     async def withdraw_fd_slash(interaction: discord.Interaction, fd_number: int = None):
         data = get_user_data(interaction.user.id)
         fds = data.get("fds", [])
@@ -626,10 +627,52 @@ def setup_banking_commands(bot):
         
         await interaction.response.send_message(msg, ephemeral=True)
 
-    @bot.tree.command(name="fd_status", description="Show all active (non-withdrawn) FDs and time remaining until maturity.")
+    @bot.tree.command(name="fd_status", description="Display detailed status of all active Fixed Deposits with maturity times and expected payouts")
     async def fd_status_slash(interaction: discord.Interaction):
         embed = await create_fd_status_embed(interaction.user.id)
         embed.set_footer(text="Use /withdraw_fd <number> to withdraw a specific FD • Use /deposit_fd to create new FDs")
         await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    @bot.tree.command(name="analytics", description="Display comprehensive financial analytics with profit/loss, trading history, and performance data")
+    async def analytics_slash(interaction: discord.Interaction):
+        """Show detailed analytics and performance metrics"""
+        data = get_user_data(interaction.user.id)
+        analytics = data.get("analytics", {})
+        
+        embed = discord.Embed(
+            title="📈 Advanced Analytics Dashboard",
+            description="Comprehensive financial performance analysis",
+            color=discord.Color.blue()
+        )
+        
+        # Calculate various metrics
+        total_earned = analytics.get("total_earned", 0)
+        total_spent = analytics.get("total_spent", 0)
+        trading_history = analytics.get("trading_history", [])
+        
+        net_profit = total_earned - total_spent
+        profit_margin = (net_profit / total_earned * 100) if total_earned > 0 else 0
+        
+        embed.add_field(
+            name="📊 Financial Overview",
+            value=f"```diff\n{'+ ' if net_profit >= 0 else '- '}Net Profit: ${abs(net_profit):,.2f}\n+ Total Earned: ${total_earned:,.2f}\n- Total Spent: ${total_spent:,.2f}\nProfit Margin: {profit_margin:.2f}%```",
+            inline=False
+        )
+        
+        # Recent trading activity
+        if trading_history:
+            recent_trades = trading_history[-5:]  # Last 5 trades
+            trade_summary = "\n".join([f"{trade.get('type', 'Unknown')}: {trade.get('symbol', 'N/A')} ${trade.get('amount', 0):,.2f}" for trade in recent_trades])
+        else:
+            trade_summary = "No trading history available"
+        
+        embed.add_field(
+            name="📊 Recent Activity",
+            value=f"```\n{trade_summary}```",
+            inline=False
+        )
+        
+        view = AnalyticsView(interaction.user.id)
+        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
     print("✅ Banking commands module loaded successfully")

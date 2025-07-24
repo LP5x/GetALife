@@ -402,9 +402,9 @@ async def create_portfolio_embed_and_view(user_id):
 def setup_trading_commands(bot):
     """Setup function to register all trading and stock commands"""
     
-    @bot.command()
+    @bot.command(aliases=['price', 'quote', 'ticker'])
     async def stock(ctx, symbol: str):
-        """Get current stock price"""
+        """Get real-time stock price for any publicly traded company using live market data from financial APIs."""
         url = f'https://finnhub.io/api/v1/quote?symbol={symbol.upper()}&token={FINNHUB_API_KEY}'
         async with aiohttp.ClientSession() as session:
             async with session.get(url) as resp:
@@ -417,9 +417,9 @@ def setup_trading_commands(bot):
                 else:
                     await ctx.send("Error fetching stock data.")
 
-    @bot.command(aliases=['inv'])
+    @bot.command(aliases=['inv', 'buy', 'purchase', 'trade'])
     async def invest(ctx, symbol: str = None, amount: str = None):
-        """Invest in stocks"""
+        """Invest in real stocks with live market prices. Interactive panel with no parameters, or direct investment with symbol and amount (supports k/m/b/t suffixes)."""
         if symbol is None or amount is None:
             # Show interactive investment panel
             embed = discord.Embed(
@@ -493,11 +493,440 @@ def setup_trading_commands(bot):
                 else:
                     await ctx.send("Error fetching stock data.")
 
-    print("✅ Trading commands module loaded successfully (part 1)")
+    # Add slash command versions for trading commands
+    @bot.tree.command(name="stock", description="Get real-time stock price for any publicly traded company")
+    @app_commands.describe(symbol="Stock symbol (e.g. AAPL, MSFT, GOOGL, TSLA)")
+    async def stock_slash(interaction: discord.Interaction, symbol: str):
+        """Get current stock price"""
+        url = f'https://finnhub.io/api/v1/quote?symbol={symbol.upper()}&token={FINNHUB_API_KEY}'
+        async with aiohttp.ClientSession() as session:
+            async with session.get(url) as resp:
+                if resp.status == 200:
+                    result = await resp.json()
+                    if result.get('c'):
+                        await interaction.response.send_message(f"Current price of {symbol.upper()}: ${result['c']}", ephemeral=True)
+                    else:
+                        await interaction.response.send_message("Invalid stock symbol.", ephemeral=True)
+                else:
+                    await interaction.response.send_message("Error fetching stock data.", ephemeral=True)
+
+    @bot.tree.command(name="invest", description="Invest in real stocks with live market prices and interactive portfolio management")
+    @app_commands.describe(symbol="Stock symbol (e.g. AAPL, MSFT, GOOGL)", amount="Amount to invest (supports k/m/b/t suffixes like 5k, 2.5m)")
+    async def invest_slash(interaction: discord.Interaction, symbol: str = None, amount: str = None):
+        """Invest in stocks"""
+        if symbol is None or amount is None:
+            # Show interactive investment panel
+            embed = discord.Embed(
+                title="📊 Stock Investment Center",
+                description="Invest in real stocks with live market data!",
+                color=discord.Color.green()
+            )
+            
+            data = get_user_data(interaction.user.id)
+            wallet = data.get('wallet', 0)
+            
+            embed.add_field(
+                name="💵 Available Funds",
+                value=f"**Wallet Balance:** ${wallet:,.2f}",
+                inline=True
+            )
+            
+            if data.get('stocks'):
+                portfolio_value = sum(info.get('invested', 0) for info in data['stocks'].values())
+                embed.add_field(
+                    name="💼 Current Portfolio",
+                    value=f"**Stocks Owned:** {len(data['stocks'])}\n**Total Invested:** ${portfolio_value:,.2f}",
+                    inline=True
+                )
+            
+            embed.add_field(
+                name="📈 Quick Actions",
+                value="Use the buttons below for quick stock operations!",
+                inline=False
+            )
+            
+            embed.set_footer(text="All prices are real-time from financial markets")
+            
+            view = StockInvestmentView(interaction.user.id)
+            await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+            return
+        
+        # Investment with parameters
+        try:
+            parsed_amount = parse_amount(amount)
+            if parsed_amount <= 0:
+                await interaction.response.send_message("Amount must be positive.", ephemeral=True)
+                return
+        except ValueError as e:
+            await interaction.response.send_message(f"Invalid amount format. Use numbers or k/m/b/t suffixes (e.g., 5k, 2.5m, 1b)", ephemeral=True)
+            return
+        
+        data = get_user_data(interaction.user.id)
+        if data['wallet'] < parsed_amount:
+            await interaction.response.send_message(f"Insufficient wallet balance. You have ${data['wallet']:,.2f}", ephemeral=True)
+            return
+
+        url = f'https://finnhub.io/api/v1/quote?symbol={symbol.upper()}&token={FINNHUB_API_KEY}'
+        async with aiohttp.ClientSession() as session:
+            async with session.get(url) as resp:
+                if resp.status == 200:
+                    result = await resp.json()
+                    price = result.get('c')
+                    if price:
+                        data['wallet'] -= parsed_amount
+                        symbol = symbol.upper()
+                        if symbol not in data['stocks']:
+                            data['stocks'][symbol] = {"invested": 0.0, "shares": 0.0}
+                        data['stocks'][symbol]['invested'] += parsed_amount
+                        data['stocks'][symbol]['shares'] += parsed_amount / price
+                        update_user_data(interaction.user.id, data)
+                        
+                        await interaction.response.send_message(f"Invested ${parsed_amount:,.2f} in {symbol} at ${price:.2f} per share.", ephemeral=True)
+                    else:
+                        await interaction.response.send_message("Invalid stock symbol.", ephemeral=True)
+                else:
+                    await interaction.response.send_message("Error fetching stock data.", ephemeral=True)
+
+    @bot.tree.command(name="portfolio", description="View detailed stock portfolio with real-time values, gains/losses, and portfolio management tools")
+    async def portfolio_slash(interaction: discord.Interaction):
+        """Show user's stock portfolio"""
+        embed, view = await create_portfolio_embed_and_view(interaction.user.id)
+        if view:
+            await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+        else:
+            await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    # Slash command versions for trading commands
+    @bot.tree.command(name="sell", description="Sell stocks with flexible options: by shares, dollar amount, or sell all holdings")
+    @app_commands.describe(symbol="Stock symbol to sell (e.g. AAPL)", amount="Amount to sell: number of shares, $amount (e.g. $1000), or 'all'")
+    async def sell_slash(interaction: discord.Interaction, symbol: str, amount: str):
+        """Sell stocks by shares or dollar amount via slash command"""
+        symbol = symbol.upper()
+        data = get_user_data(interaction.user.id)
+
+        if symbol not in data['stocks']:
+            await interaction.response.send_message(f"You don't own any {symbol} stocks!", ephemeral=True)
+            return
+
+        url = f'https://finnhub.io/api/v1/quote?symbol={symbol}&token={FINNHUB_API_KEY}'
+        async with aiohttp.ClientSession() as session:
+            async with session.get(url) as resp:
+                if resp.status != 200:
+                    await interaction.response.send_message("Error fetching stock data.", ephemeral=True)
+                    return
+                result = await resp.json()
+                price = result.get('c')
+                if not price:
+                    await interaction.response.send_message("Invalid stock symbol.", ephemeral=True)
+                    return
+
+                stock = data['stocks'][symbol]
+                total_shares = stock['shares']
+                invested_total = stock['invested']
+                
+                # Determine if selling by shares or dollar amount
+                if amount.lower() == 'all':
+                    shares_to_sell = total_shares
+                elif amount.startswith('$'):
+                    # Selling by dollar amount
+                    try:
+                        dollar_amount = float(amount[1:])
+                        shares_to_sell = dollar_amount / price
+                        if shares_to_sell > total_shares:
+                            await interaction.response.send_message(f"You only have ${total_shares * price:.2f} worth of {symbol} stocks (${dollar_amount:.2f} requested)!", ephemeral=True)
+                            return
+                    except ValueError:
+                        await interaction.response.send_message("Invalid dollar amount format! Use $100 or similar.", ephemeral=True)
+                        return
+                else:
+                    # Selling by shares
+                    try:
+                        shares_to_sell = float(amount)
+                        if shares_to_sell > total_shares + 0.0001:  # Allow small rounding differences
+                            await interaction.response.send_message(f"You don't own enough shares of {symbol} to sell {shares_to_sell}. You have {total_shares:.4f} shares.", ephemeral=True)
+                            return
+                        # If trying to sell slightly more than owned due to precision, sell all
+                        if shares_to_sell > total_shares:
+                            shares_to_sell = total_shares
+                    except ValueError:
+                        await interaction.response.send_message("Invalid format! Use number of shares, $amount, or 'all'", ephemeral=True)
+                        return
+
+                if shares_to_sell <= 0:
+                    await interaction.response.send_message("Must sell a positive amount!", ephemeral=True)
+                    return
+
+                proportion = shares_to_sell / total_shares
+                value_now = shares_to_sell * price
+                invested_part = invested_total * proportion
+                gain = value_now - invested_part
+                gain_percent = (gain / invested_part * 100) if invested_part else 0
+
+                # Track sale in history
+                data.setdefault('stock_sales_history', []).append({
+                    'symbol': symbol,
+                    'shares_sold': shares_to_sell,
+                    'sale_price': price,
+                    'sale_value': value_now,
+                    'invested_part': invested_part,
+                    'gain_loss': gain,
+                    'gain_percent': gain_percent,
+                    'timestamp': datetime.now(timezone.utc).isoformat()
+                })
+
+                # Update user data
+                data['wallet'] += value_now
+                stock['shares'] -= shares_to_sell
+                stock['invested'] -= invested_part
+
+                # Always remove stocks with zero or near-zero shares
+                if stock['shares'] <= 0.0001:
+                    del data['stocks'][symbol]
+
+                update_user_data(interaction.user.id, data)
+
+                sale_type = "all shares" if amount.lower() == 'all' else f"{shares_to_sell:.4f} shares"
+                if amount.startswith('$'):
+                    sale_type = f"${float(amount[1:]):.2f} worth ({shares_to_sell:.4f} shares)"
+
+                embed = discord.Embed(
+                    title="✅ Sale Completed!",
+                    color=discord.Color.green()
+                )
+                embed.add_field(
+                    name="📊 Sale Details",
+                    value=(
+                        f"**Stock:** {symbol}\n"
+                        f"**Sold:** {sale_type}\n"
+                        f"**Price:** ${price:.2f} per share\n"
+                        f"**Total Value:** ${value_now:,.2f}"
+                    ),
+                    inline=True
+                )
+                embed.add_field(
+                    name="📈 Performance",
+                    value=f"**Gain/Loss:** ${gain:+,.2f} ({gain_percent:+.2f}%)\n**New Wallet:** ${data['wallet']:,.2f}",
+                    inline=True
+                )
+                
+                await interaction.response.send_message(embed=embed, ephemeral=True)
+    
+    @bot.tree.command(name="auto_trading", description="Access the automated trading system")
+    async def auto_trading_slash(interaction: discord.Interaction):
+        """Access the automated trading system"""
+        data = get_user_data(interaction.user.id)
+        auto_trading = data.get("auto_trading", {})
+        
+        embed = discord.Embed(
+            title="🤖 Automated Trading System",
+            description="Set up AI-powered trading strategies",
+            color=discord.Color.blue()
+        )
+        
+        status = "🟢 Active" if auto_trading.get("enabled", False) else "🔴 Inactive"
+        strategies = auto_trading.get("strategies", [])
+        
+        embed.add_field(
+            name="⚡ System Status",
+            value=f"**Status:** {status}\n**Budget:** ${auto_trading.get('budget', 0):,.2f}\n**Strategies:** {len(strategies)}",
+            inline=True
+        )
+        
+        embed.add_field(
+            name="📊 Risk Management",
+            value=f"**Stop Loss:** {auto_trading.get('stop_loss', 0.1)*100:.1f}%\n**Take Profit:** {auto_trading.get('take_profit', 0.2)*100:.1f}%",
+            inline=True
+        )
+        
+        if strategies:
+            strategy_list = []
+            for i, strategy in enumerate(strategies[:5], 1):
+                strategy_list.append(f"{i}. {strategy['symbol']} ({strategy['type']}) - ${strategy['budget']:,.2f}")
+            
+            embed.add_field(
+                name="📊 Active Strategies",
+                value="\n".join(strategy_list),
+                inline=False
+            )
+        
+        embed.add_field(
+            name="🚀 Commands",
+            value=(
+                "`/add_strategy <symbol> <budget> <type>` - Add strategy\n"
+                "`/toggle_trading` - Enable/disable trading\n"
+                "`/set_risk <stop%> <profit%>` - Configure risk management\n"
+                "**Types:** momentum, mean_reversion, breakout"
+            ),
+            inline=False
+        )
+        
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+    
+    @bot.tree.command(name="add_strategy", description="Add an automated trading strategy")
+    @app_commands.describe(
+        symbol="Stock symbol for the strategy",
+        budget="Budget amount for the strategy (supports k/m/b/t suffixes)",
+        strategy="Strategy type: momentum, mean_reversion, or breakout"
+    )
+    @app_commands.choices(strategy=[
+        app_commands.Choice(name="Momentum", value="momentum"),
+        app_commands.Choice(name="Mean Reversion", value="mean_reversion"),
+        app_commands.Choice(name="Breakout", value="breakout")
+    ])
+    async def add_strategy_slash(interaction: discord.Interaction, symbol: str, budget: str, strategy: str):
+        """Add an automated trading strategy"""
+        try:
+            symbol_val = symbol.upper()
+            budget_val = parse_amount(budget)
+            strategy_val = strategy.lower()
+            
+            if budget_val <= 0:
+                await interaction.response.send_message("❌ Budget must be positive!", ephemeral=True)
+                return
+            
+            data = get_user_data(interaction.user.id)
+            if data["wallet"] < budget_val:
+                await interaction.response.send_message(f"💸 Insufficient funds! You have ${data['wallet']:,.2f}", ephemeral=True)
+                return
+            
+            auto_trading = data.setdefault("auto_trading", {})
+            strategies = auto_trading.setdefault("strategies", [])
+            
+            strategy_obj = {
+                "symbol": symbol_val,
+                "budget": budget_val,
+                "type": strategy_val,
+                "created": datetime.now(timezone.utc).isoformat(),
+                "active": True
+            }
+            
+            strategies.append(strategy_obj)
+            data["wallet"] -= budget_val
+            auto_trading["budget"] = auto_trading.get("budget", 0) + budget_val
+            
+            update_user_data(interaction.user.id, data)
+            
+            embed = discord.Embed(
+                title="✅ Strategy Added!",
+                description=f"Added {strategy_val} strategy for {symbol_val}",
+                color=discord.Color.green()
+            )
+            
+            embed.add_field(
+                name="📊 Strategy Details",
+                value=f"**Symbol:** {symbol_val}\n**Budget:** ${budget_val:,.2f}\n**Type:** {strategy_val.title()}",
+                inline=False
+            )
+            
+            await interaction.response.send_message(embed=embed, ephemeral=True)
+            
+        except ValueError:
+            await interaction.response.send_message("❌ Invalid budget amount! Use numbers or k/m/b/t suffixes (e.g., 5k, 2.5m)", ephemeral=True)
+        except Exception as e:
+            await interaction.response.send_message("❌ An error occurred while adding strategy!", ephemeral=True)
+    
+    @bot.tree.command(name="toggle_trading", description="Enable or disable automated trading")
+    async def toggle_trading_slash(interaction: discord.Interaction):
+        """Enable or disable automated trading"""
+        data = get_user_data(interaction.user.id)
+        auto_trading = data.setdefault("auto_trading", {})
+        
+        auto_trading["enabled"] = not auto_trading.get("enabled", False)
+        update_user_data(interaction.user.id, data)
+        
+        status = "enabled" if auto_trading["enabled"] else "disabled"
+        emoji = "🟢" if auto_trading["enabled"] else "🔴"
+        await interaction.response.send_message(f"{emoji} Automated trading {status}!", ephemeral=True)
+    
+    @bot.tree.command(name="set_risk", description="Set risk management parameters for automated trading")
+    @app_commands.describe(
+        stop_loss="Stop loss percentage (0-100)",
+        take_profit="Take profit percentage (0-1000)"
+    )
+    async def set_risk_slash(interaction: discord.Interaction, stop_loss: float, take_profit: float):
+        """Set risk management parameters for automated trading"""
+        try:
+            if stop_loss <= 0 or stop_loss >= 100:
+                await interaction.response.send_message("❌ Stop loss must be between 0% and 100%!", ephemeral=True)
+                return
+            
+            if take_profit <= 0 or take_profit >= 1000:
+                await interaction.response.send_message("❌ Take profit must be between 0% and 1000%!", ephemeral=True)
+                return
+            
+            data = get_user_data(interaction.user.id)
+            auto_trading = data.setdefault("auto_trading", {})
+            auto_trading["stop_loss"] = stop_loss / 100  # Convert to fraction
+            auto_trading["take_profit"] = take_profit / 100  # Convert to fraction
+            
+            update_user_data(interaction.user.id, data)
+            
+            embed = discord.Embed(
+                title="✅ Risk Management Updated!",
+                color=discord.Color.green()
+            )
+            embed.add_field(
+                name="📊 New Settings",
+                value=f"**Stop Loss:** {stop_loss}%\n**Take Profit:** {take_profit}%",
+                inline=False
+            )
+            
+            await interaction.response.send_message(embed=embed, ephemeral=True)
+            
+        except Exception as e:
+            await interaction.response.send_message(f"❌ Error updating risk management: {str(e)}", ephemeral=True)
+    
+    @bot.tree.command(name="sales_history", description="View your stock sales history")
+    async def sales_history_slash(interaction: discord.Interaction):
+        """View your stock sales history"""
+        data = get_user_data(interaction.user.id)
+        sales_history = data.get('stock_sales_history', [])
+        
+        if not sales_history:
+            await interaction.response.send_message("📊 No stock sales history found. Start trading to build your history!", ephemeral=True)
+            return
+        
+        embed = discord.Embed(
+            title="📊 Your Stock Sales History",
+            description="Complete record of your stock transactions",
+            color=discord.Color.blue()
+        )
+        
+        # Show last 10 sales
+        recent_sales = sales_history[-10:]
+        total_gain_loss = sum(sale.get('gain_loss', 0) for sale in sales_history)
+        
+        embed.add_field(
+            name="💰 Summary",
+            value=f"**Total Sales:** {len(sales_history)}\n**Total P&L:** ${total_gain_loss:+,.2f}",
+            inline=False
+        )
+        
+        for i, sale in enumerate(reversed(recent_sales), 1):
+            symbol = sale.get('symbol', 'N/A')
+            shares_sold = sale.get('shares_sold', 0)
+            sale_price = sale.get('sale_price', 0)
+            gain_loss = sale.get('gain_loss', 0)
+            gain_percent = sale.get('gain_percent', 0)
+            
+            gain_emoji = "📈" if gain_loss >= 0 else "📉"
+            
+            embed.add_field(
+                name=f"{gain_emoji} {symbol}",
+                value=f"**Shares:** {shares_sold:.4f}\n**Price:** ${sale_price:.2f}\n**P&L:** ${gain_loss:+.2f} ({gain_percent:+.2f}%)",
+                inline=True
+            )
+        
+        if len(sales_history) > 10:
+            embed.set_footer(text=f"Showing last 10 of {len(sales_history)} sales")
+        
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+    
+    print("✅ Trading commands module loaded successfully (part 2)")
     
     @bot.command()
     async def sell(ctx, symbol: str, amount_or_shares: str):
-        """Sell stocks by shares or dollar amount. Use 'all' to sell all shares."""
+        """Sell stocks with flexible options: by shares, dollar amount ($100), or 'all' to sell everything. Tracks sales history."""
         symbol = symbol.upper()
         data = get_user_data(ctx.author.id)
 
@@ -598,7 +1027,7 @@ def setup_trading_commands(bot):
 
     @bot.command(aliases=['pf'])
     async def portfolio(ctx):
-        """View your stock portfolio"""
+        """View detailed stock portfolio with real-time prices, gains/losses, and interactive management tools."""
         embed, view = await create_portfolio_embed_and_view(ctx.author.id)
         if view:
             await ctx.send(embed=embed, view=view)
@@ -607,7 +1036,7 @@ def setup_trading_commands(bot):
 
     @bot.command(name="auto_trading", aliases=["autotrade"])
     async def auto_trading_command(ctx):
-        """Access the automated trading system"""
+        """Access AI-powered automated trading system with strategies, risk management, and performance tracking."""
         data = get_user_data(ctx.author.id)
         auto_trading = data.get("auto_trading", {})
         
@@ -658,7 +1087,7 @@ def setup_trading_commands(bot):
 
     @bot.command(name="add_strategy", aliases=["addstrat"])
     async def add_strategy_command(ctx, symbol: str = None, budget: str = None, strategy: str = None):
-        """Add an automated trading strategy"""
+        """Add AI trading strategy (momentum, mean_reversion, breakout) with custom budget allocation. Supports k/m/b/t suffixes."""
         if not symbol or not budget or not strategy:
             await ctx.send("❌ Usage: `!add_strategy <symbol> <budget> <strategy>`\nExample: `!add_strategy AAPL 1000 momentum`\nStrategies: momentum, mean_reversion, breakout")
             return
@@ -719,7 +1148,7 @@ def setup_trading_commands(bot):
 
     @bot.command(name="toggle_trading", aliases=["toggletrade"])
     async def toggle_trading_command(ctx):
-        """Enable or disable automated trading"""
+        """Enable or disable automated trading system for all strategies. Preserves strategy configurations."""
         data = get_user_data(ctx.author.id)
         auto_trading = data.setdefault("auto_trading", {})
         
@@ -732,7 +1161,7 @@ def setup_trading_commands(bot):
 
     @bot.command(name="set_risk", aliases=["setrisk"])
     async def set_risk_command(ctx, stop_loss: str = None, take_profit: str = None):
-        """Set risk management parameters for automated trading"""
+        """Configure risk management: set stop-loss and take-profit percentages for automated trading strategies."""
         if not stop_loss or not take_profit:
             await ctx.send("❌ Usage: `!set_risk <stop_loss%> <take_profit%>`\nExample: `!set_risk 5 15` (5% stop loss, 15% take profit)")
             return
@@ -765,7 +1194,7 @@ def setup_trading_commands(bot):
 
     @bot.command(name="sales_history", aliases=["sold", "sales"])
     async def sales_history_command(ctx):
-        """View your stock sales history"""
+        """View comprehensive stock sales history with profit/loss analysis, timestamps, and trading performance metrics."""
         data = get_user_data(ctx.author.id)
         sales_history = data.get('stock_sales_history', [])
         

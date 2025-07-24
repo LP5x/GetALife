@@ -241,21 +241,42 @@ GetAlife Bot is a comprehensive financial simulation bot that transforms your Di
 
 ---
 
-## 🔄 Slash Commands
+## 🔄 Command Systems Enhancement
 
-**All commands are available as slash commands!** Simply use `/command` instead of `!command`.
+### Dual Command Support
+**All commands are available in BOTH formats:**
+- **Prefix Commands:** `!command` (traditional Discord bot style)
+- **Slash Commands:** `/command` (modern Discord integration)
+
+### Enhanced Command Aliases
+Every major command now includes multiple intuitive aliases for better accessibility:
 
 **Examples:**
-- `/salary` - Claim salary with modern UI
-- `/balance` - Interactive financial dashboard
-- `/invest AAPL 1000` - Stock investment with autocomplete
-- `/clan_create MyGuild MGLD` - Create clan with parameters
+- **Balance:** `!balance`, `!bal`, `!money`, `!cash`, `!wealth`
+- **Salary:** `!salary`, `!sal`, `!daily`, `!claim`
+- **Invest:** `!invest`, `!inv`, `!buy`, `!purchase`, `!trade`
+- **Casino:** `!casino`, `!gambling`, `!games`, `!lobby`, `!bet`
+- **Stock Price:** `!stock`, `!price`, `!quote`, `!ticker`
 
-**Benefits:**
+### Slash Command Benefits
 - ✅ Auto-completion and parameter hints
-- ✅ Better user interface
+- ✅ Better user interface with interactive components
 - ✅ Ephemeral responses (private when needed)
 - ✅ Rich embed formatting
+- ✅ Real-time validation and error handling
+
+### Parameter Support Enhancement
+**All financial commands now support:**
+- **Number Suffixes:** k (thousand), m (million), b (billion), t (trillion)
+- **Examples:** `5k` = $5,000, `2.5m` = $2,500,000, `1b` = $1,000,000,000
+- **Clear Parameter Documentation:** Each command shows required/optional parameters
+
+### Interactive Help System
+**Enhanced paginated help system:**
+- 📖 **Dynamic Categories:** Automatically adapts to loaded bot modules
+- 🎯 **Smart Navigation:** Previous/Next/Home buttons with state management
+- 📱 **Discord-Optimized:** Fits within Discord's limits with rich formatting
+- 🔧 **Admin-Aware:** Shows admin commands only to authorized users
 
 ---
 

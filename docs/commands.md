@@ -2,56 +2,57 @@
 
 ## 💵 Core Commands
 
-| Command | Aliases | Description |
-|---------|---------|-------------|
-| `!salary` | `!sal` | Claim your daily salary (12h cooldown) |
-| `!balance` | `!bal` | View your complete financial dashboard |
-| `!analytics` | `!stats`, `!performance` | Advanced performance analytics |
-| `!help` | - | Interactive help menu with pagination |
-| `!version` | `!v`, `!info` | Show bot version and developer info |
-| `!leaderboard` | `!ldb` | Global net worth rankings |
-| `!serverleaderboard` | `!sldb` | Server-specific rankings |
+| Command | Aliases | Description | Parameters |
+|---------|---------|-------------|------------|
+| `!salary` | `!sal`, `!daily`, `!claim` | Claim your daily salary (12h cooldown) | None |
+| `!balance` | `!bal`, `!money`, `!cash`, `!wealth` | View your complete financial dashboard | None |
+| `!analytics` | `!stats`, `!performance`, `!analysis`, `!metrics` | Advanced performance analytics | None |
+| `!help` | `!h`, `!commands`, `!guide` | Interactive help menu with pagination | None |
+| `!version` | `!v`, `!info`, `!about`, `!bot` | Show bot version and developer info | None |
+| `!leaderboard` | `!ldb`, `!lb`, `!top`, `!rich` | Global net worth rankings | None |
+| `!serverleaderboard` | `!sldb`, `!slb`, `!servertop`, `!guild` | Server-specific rankings | None |
 
 ## 🏦 Banking Commands
 
-| Command | Aliases | Description |
-|---------|---------|-------------|
-| `!deposit_bank` | `!dbk` | Deposit money to bank (1% daily interest) |
-| `!withdraw_bank` | `!wbk` | Withdraw money from bank |
-| `!deposit_fd` | `!dfd` | Create fixed deposit (5-10% daily interest) |
-| `!withdraw_fd` | `!wfd` | Withdraw specific FD investment |
-| `!fd_status` | `!fds` | Check detailed FD status |
+| Command | Aliases | Description | Parameters |
+|---------|---------|-------------|------------|
+| `!deposit_bank` | `!dbk`, `!bankdeposit`, `!bd` | Deposit money to bank (1% daily interest) | `<amount>` - Amount to deposit (supports k/m/b/t) |
+| `!withdraw_bank` | `!wbk`, `!bankwithdraw`, `!bw` | Withdraw money from bank | `<amount>` - Amount to withdraw (supports k/m/b/t) |
+| `!deposit_fd` | `!dfd`, `!fd`, `!fixeddeposit`, `!term` | Create fixed deposit (5-10% daily interest) | `<amount>` `[duration]` - Amount & days (1-365, default 7) |
+| `!withdraw_fd` | `!wfd`, `!fdwithdraw`, `!fdw` | Withdraw specific FD investment | `[fd_number]` - FD number or all if omitted |
+| `!fd_status` | `!fds`, `!fdinfo`, `!myfd`, `!fixedstatus` | Check detailed FD status | None |
 
 ## 📊 Stock Trading Commands
 
-| Command | Aliases | Description |
-|---------|---------|-------------|
-| `!stock` | - | Get current stock price |
-| `!invest` | `!inv` | Invest in stocks with real-time prices |
-| `!sell` | - | Sell stocks (shares, $amount, or all) |
-| `!portfolio` | `!pf` | View detailed portfolio |
-| `!sales_history` | `!sold`, `!sales` | View stock sales history |
-| `!track_stock` | - | Track stock prices in channel |
+| Command | Aliases | Description | Parameters |
+|---------|---------|-------------|------------|
+| `!stock` | `!price`, `!quote`, `!ticker` | Get current stock price | `<symbol>` - Stock symbol (e.g., AAPL, MSFT) |
+| `!invest` | `!inv`, `!buy`, `!purchase`, `!trade` | Invest in stocks with real-time prices | `<symbol>` `<amount>` - Symbol & amount (supports k/m/b/t) |
+| `!sell` | `!sellstock`, `!dispose`, `!liquidate` | Sell stocks (shares, $amount, or all) | `<symbol>` `<amount/shares/all>` - What to sell |
+| `!portfolio` | `!pf`, `!stocks`, `!holdings`, `!positions` | View detailed portfolio | None |
+| `!sales_history` | `!sold`, `!sales`, `!sellhistory`, `!transactions` | View stock sales history | None |
+| `!track_stock` | `!track`, `!monitor`, `!watch` | Track stock prices in channel | `<symbol>` - Stock to track |
 
 ## 🤖 Automated Trading Commands
 
-| Command | Aliases | Description |
-|---------|---------|-------------|
-| `!auto_trading` | `!autotrade` | Access automation system |
-| `!add_strategy` | `!addstrat` | Add AI trading strategy |
-| `!toggle_trading` | `!toggletrade` | Enable/disable automation |
-| `!set_risk` | `!setrisk` | Configure risk management |
-| `!copy_trade` | - | Copy another user's strategies |
+| Command | Aliases | Description | Parameters |
+|---------|---------|-------------|------------|
+| `!auto_trading` | `!autotrade`, `!auto`, `!automation`, `!bot` | Access automation system | None |
+| `!add_strategy` | `!addstrat`, `!strategy`, `!addbot` | Add AI trading strategy | `<symbol>` `<budget>` `<type>` - Strategy details |
+| `!toggle_trading` | `!toggletrade`, `!toggle`, `!switch` | Enable/disable automation | None |
+| `!set_risk` | `!setrisk`, `!risk`, `!limits` | Configure risk management | `<stop%>` `<profit%>` - Risk parameters |
+| `!copy_trade` | `!copy`, `!mirror`, `!follow` | Copy another user's strategies | `<@user>` - User to copy |
 
 ## 🎰 Casino Commands
 
-| Command | Aliases | Description |
-|---------|---------|-------------|
-| `!casino` | `!gambling`, `!games` | Access casino lobby |
-| `!slots` | `!slot` | Play slot machine (min $10) |
-| `!dice` | `!diceroll` | Dice prediction game (min $5) |
-| `!roulette` | `!roul` | Roulette wheel (min $10) |
-| `!gambling_stats` | `!gamblestats` | View casino statistics |
+| Command | Aliases | Description | Parameters |
+|---------|---------|-------------|------------|
+| `!casino` | `!gambling`, `!games`, `!lobby`, `!bet` | Access casino lobby | None |
+| `!slots` | `!slot`, `!slotmachine`, `!spin` | Play slot machine (min $10) | `<bet>` - Bet amount (supports k/m/b/t) |
+| `!dice` | `!diceroll`, `!dices`, `!roll` | Dice prediction game (min $5) | `<bet>` `<high/low>` - Bet & prediction |
+| `!roulette` | `!roul`, `!wheel`, `!roul_bet` | Roulette wheel (min $10) | `<bet>` `<type>` - Bet & color/number |
+| `!rps` | `!rockpaperscissors`, `!rps_game` | Rock Paper Scissors | `<bet>` `<rock/paper/scissors>` - Bet & choice |
+| `!gambling_stats` | `!gamblestats`, `!casinostats`, `!gamestats` | View casino statistics | None |
 
 ## 🖼️ NFT Commands
 

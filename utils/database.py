@@ -348,7 +348,17 @@ def sync_get_user_data(user_id: int) -> Dict[str, Any]:
             return loop.run_until_complete(db_manager.get_user_data(user_id))
     except RuntimeError:
         # No event loop, create a new one
-        return asyncio.run(db_manager.get_user_data(user_id))
+        # Use direct Firebase call instead of await in sync function
+        try:
+            user_ref = db_manager._get_reference(f'users/{user_id}')
+            user_data = user_ref.get()
+            if user_data is None:
+                user_data = db_manager._create_default_user_data()
+                user_ref.set(user_data)
+            return user_data
+        except Exception as e:
+            logger.error(f"Error in RuntimeError fallback for {user_id}: {e}")
+            return db_manager._create_default_user_data()
     except Exception as e:
         logger.error(f"Error in sync_get_user_data for {user_id}: {e}")
         return db_manager._create_default_user_data()
@@ -375,7 +385,15 @@ def sync_update_user_data(user_id: int, user_data: Dict[str, Any]) -> bool:
             return loop.run_until_complete(db_manager.update_user_data(user_id, user_data))
     except RuntimeError:
         # No event loop, create a new one
-        return asyncio.run(db_manager.update_user_data(user_id, user_data))
+        # Use direct Firebase call instead of await in sync function
+        try:
+            user_ref = db_manager._get_reference(f'users/{user_id}')
+            user_ref.set(user_data)
+            logger.info(f"Updated user data for {user_id}")
+            return True
+        except Exception as e:
+            logger.error(f"Error in RuntimeError fallback for {user_id}: {e}")
+            return False
     except Exception as e:
         logger.error(f"Error in sync_update_user_data for {user_id}: {e}")
         return False
