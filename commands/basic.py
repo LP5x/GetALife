@@ -503,7 +503,7 @@ def setup_basic_commands(bot):
                 await interaction.response.send_message("You're already viewing the global leaderboard!", ephemeral=True)
                 return
             await interaction.response.defer()
-            await send_global_leaderboard(interaction=interaction, show_buttons=True)
+            await send_global_leaderboard(interaction=interaction, show_buttons=True, bot_instance=bot)
 
         @ui.button(label='🏛️ Server Leaderboard', style=discord.ButtonStyle.green, emoji='🏠', row=0)
         async def switch_to_server(self, interaction: discord.Interaction, button: ui.Button):
@@ -521,7 +521,7 @@ def setup_basic_commands(bot):
         async def refresh_leaderboard(self, interaction: discord.Interaction, button: ui.Button):
             await interaction.response.defer()
             if self.is_global:
-                await send_global_leaderboard(interaction=interaction, show_buttons=True)
+                await send_global_leaderboard(interaction=interaction, show_buttons=True, bot_instance=bot)
             else:
                 await send_server_filtered_leaderboard(
                     guild=interaction.guild,
@@ -529,7 +529,7 @@ def setup_basic_commands(bot):
                     show_buttons=True
                 )
 
-    async def send_global_leaderboard(ctx=None, interaction=None, show_buttons=False):
+    async def send_global_leaderboard(ctx=None, interaction=None, show_buttons=False, bot_instance=None):
         """
         Show the global leaderboard of top users by net worth.
         Can be called from both classic commands (ctx) and slash commands (interaction).
@@ -542,9 +542,9 @@ def setup_basic_commands(bot):
                 user_id_int = int(user_id)
 
                 if ctx:
-                    user = ctx.guild.get_member(user_id_int) or await bot.fetch_user(user_id_int)
+                    user = ctx.guild.get_member(user_id_int) or await bot_instance.fetch_user(user_id_int)
                 else:
-                    user = interaction.guild.get_member(user_id_int) or await bot.fetch_user(user_id_int)
+                    user = interaction.guild.get_member(user_id_int) or await bot_instance.fetch_user(user_id_int)
 
                 if user.bot:
                     continue
@@ -657,13 +657,13 @@ def setup_basic_commands(bot):
     @bot.command(name="leaderboard", aliases=["ldb"])
     async def leaderboard(ctx):
         """Classic prefix version of the global leaderboard"""
-        await send_global_leaderboard(ctx=ctx, show_buttons=True)
+        await send_global_leaderboard(ctx=ctx, show_buttons=True, bot_instance=bot)
         
     @bot.tree.command(name="leaderboard", description="Show the global net worth leaderboard.")
     async def leaderboard_slash(interaction: discord.Interaction):
         """Slash command version of the global leaderboard"""
         await interaction.response.defer()
-        await send_global_leaderboard(interaction=interaction, show_buttons=True)
+        await send_global_leaderboard(interaction=interaction, show_buttons=True, bot_instance=bot)
 
     @bot.command(name="serverleaderboard", aliases=["sldb"])
     async def server_leaderboard(ctx):
