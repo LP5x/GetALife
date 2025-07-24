@@ -229,7 +229,7 @@ class DatabaseManager:
             logger.error(f"Error removing marketplace listing {listing_id}: {e}")
             return False
     
-    # Helper methods for compatibility with existing bot.py code
+    # Helper methods for compatibility with existing code
     async def get_marketplace_reference(self):
         """Get marketplace reference for compatibility"""
         return self._get_reference('marketplace')

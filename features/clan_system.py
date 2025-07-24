@@ -11,7 +11,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-# Firebase should already be initialized in bot.py or database.py
+# Firebase should already be initialized in main.py or database.py
 # No need to initialize it again here
 try:
     # Just check if Firebase is initialized
