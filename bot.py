@@ -64,7 +64,7 @@ from functools import lru_cache
 @lru_cache(maxsize=1)
 def get_db_reference():
     """Get cached database reference"""
-    return db
+    return db.reference()
 
 intents = discord.Intents.default()
 intents.message_content = True
