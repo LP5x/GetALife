@@ -49,7 +49,8 @@ def get_database():
     """Get database instance with error handling"""
     try:
         initialize_firebase()
-        return get_db_reference()
+        # Return the firebase_admin.db module instead of a reference
+        return firebase_admin.db
     except Exception as e:
         logger.error(f"Database connection failed: {e}")
         return None

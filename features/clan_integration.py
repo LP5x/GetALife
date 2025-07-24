@@ -94,10 +94,34 @@ def setup_complete_clan_system(bot, get_user_data_func, update_user_data_func, d
             
         except Exception as e:
             print(f"Error in clan_leave: {e}")
-            await interaction.response.send_message(
-                "❌ An error occurred while leaving the clan!",
-                ephemeral=True
-            )
+            try:
+                # First try the standard response
+                await interaction.response.send_message(
+                    "❌ An error occurred while leaving the clan!",
+                    ephemeral=True
+                )
+            except discord.errors.InteractionResponded:
+                # If the interaction was already responded to, use followup
+                try:
+                    await interaction.followup.send(
+                        "❌ An error occurred while leaving the clan!",
+                        ephemeral=True
+                    )
+                except Exception as followup_error:
+                    # If followup also fails, just log it
+                    print(f"Error sending followup: {followup_error}")
+            except Exception as interaction_error:
+                # Handle any other interaction response errors
+                print(f"Error responding to interaction: {interaction_error}")
+                try:
+                    # Try using followup as a fallback
+                    await interaction.followup.send(
+                        "❌ An error occurred while leaving the clan!",
+                        ephemeral=True
+                    )
+                except Exception:
+                    # If all else fails, just log the error
+                    print("Failed to send error message to user")
 
     @bot.tree.command(name="clan_kick", description="Kick a member from your clan")
     @app_commands.describe(user="User to kick from the clan")

@@ -297,200 +297,222 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
     
     clan_system = ClanSystem(bot, get_user_data_func, update_user_data_func, db_ref)
     
-    @bot.tree.command(name="clan_create", description="Create a new clan")
-    @app_commands.describe(name="Name of the clan", tag="3-4 letter clan tag (optional)")
-    async def clan_create(interaction: discord.Interaction, name: str, tag: str = None):
-        """Create a new clan"""
-        response_sent = False
-        
-        try:
-            user_id = interaction.user.id
+    # Check if clan_create command is already registered to avoid duplicate registration
+    command_names = [cmd.name for cmd in bot.tree.get_commands()]
+    register_commands = "clan_create" not in command_names
+    
+    if register_commands:
+        @bot.tree.command(name="clan_create", description="Create a new clan")
+        @app_commands.describe(name="Name of the clan", tag="3-4 letter clan tag (optional)")
+        async def clan_create(interaction: discord.Interaction, name: str, tag: str = None):
+            """Create a new clan"""
+            response_sent = False
             
-            # Check if user is already in a clan
-            existing_clan_id, existing_clan = clan_system.get_user_clan(user_id)
-            if existing_clan_id:
-                await interaction.response.send_message(
-                    f"❌ You're already in clan '{existing_clan.get('name', 'Unknown')}'! Leave your current clan first.",
-                    ephemeral=True
-                )
-                response_sent = True
-                return
-            
-            # Validate clan name
-            if len(name) < 3 or len(name) > 30:
-                await interaction.response.send_message(
-                    "❌ Clan name must be between 3 and 30 characters!",
-                    ephemeral=True
-                )
-                response_sent = True
-                return
-            
-            # Validate tag if provided
-            if tag:
-                if len(tag) < 2 or len(tag) > 5:
+            try:
+                user_id = interaction.user.id
+                
+                # Check if user is already in a clan
+                existing_clan_id, existing_clan = clan_system.get_user_clan(user_id)
+                if existing_clan_id:
                     await interaction.response.send_message(
-                        "❌ Clan tag must be between 2 and 5 characters!",
+                        f"❌ You're already in clan '{existing_clan.get('name', 'Unknown')}'! Leave your current clan first.",
                         ephemeral=True
                     )
                     response_sent = True
                     return
-                tag = tag.upper()
-            
-            # Check if clan name already exists
-            clans_ref = clan_system.db_ref.child('clans')
-            all_clans = clans_ref.get() or {}
-            
-            for clan_id, clan_data in all_clans.items():
-                if isinstance(clan_data, dict):
-                    if clan_data.get('name', '').lower() == name.lower():
-                        await interaction.response.send_message(
-                            f"❌ Clan name '{name}' is already taken!",
-                            ephemeral=True
-                        )
-                        response_sent = True
-                        return
-                    if tag and clan_data.get('tag', '').upper() == tag:
-                        await interaction.response.send_message(
-                            f"❌ Clan tag '{tag}' is already taken!",
-                            ephemeral=True
-                        )
-                        response_sent = True
-                        return
-            
-            # Create clan
-            clan_id = str(uuid.uuid4())
-            clan_data = {
-                'name': name,
-                'tag': tag or '',
-                'description': f"Welcome to {name}!",
-                'leader': str(user_id),
-                'officers': [],
-                'created_at': datetime.utcnow().isoformat(),
-                'last_active': datetime.utcnow().isoformat(),
-                'members': {
-                    str(user_id): {
-                        'role': 'leader',
-                        'joined_at': datetime.utcnow().isoformat(),
-                        'contributions': {
-                            'total_deposited': 0,
-                            'weekly_deposits': 0,
-                            'last_deposit': None
-                        },
-                        'activity': {
-                            'last_seen': datetime.utcnow().isoformat(),
-                            'commands_used': 0,
-                            'event_participations': 0
-                        }
-                    }
-                },
-                'bank': {
-                    'balance': 0,
-                    'total_deposits': 0,
-                    'total_withdrawals': 0,
-                    'weekly_deposits': 0,
-                    'last_transaction': None
-                },
-                'level': {
-                    'current_level': 1,
-                    'experience': 0,
-                    'experience_to_next': 1000,
-                    'perks_unlocked': []
-                },
-                'stats': {
-                    'total_net_worth': 0,
-                    'member_count': 1,
-                    'max_members': 10,
-                    'events_won': 0,
-                    'missions_completed': 0,
-                    'battles_won': 0,
-                    'battles_lost': 0
-                },
-                'current_event': None,
-                'missions': {
-                    'active': {},
-                    'completed': {}
-                },
-                'battle_data': {
-                    'current_battle': None,
-                    'battle_history': []
-                },
-                'settings': {
-                    'is_recruiting': True,
-                    'auto_accept_invites': False,
-                    'min_net_worth_requirement': 0,
-                    'max_daily_withdrawals': 50000,
-                    'officer_permissions': {
-                        'can_invite': True,
-                        'can_kick': False,
-                        'can_withdraw': True,
-                        'withdraw_limit': 25000
-                    }
-                },
-                'is_public': False  # Default to private
-            }
-            
-            if clan_system.create_clan_data(clan_id, clan_data):
-                # Create clan channel if channels system is available
-                channel_created = False
-                try:
-                    if hasattr(clan_system, 'channels_system') and interaction.guild:
-                        channel = await clan_system.channels_system.create_clan_channel(
-                            interaction.guild, clan_id, name, tag
-                        )
-                        if channel:
-                            channel_created = True
-                except Exception as e:
-                    print(f"Error creating clan channel: {e}")
                 
-                embed = discord.Embed(
-                    title="🛡️ Clan Created Successfully!",
-                    description=f"**{name}** has been established!",
-                    color=discord.Color.green()
-                )
-                
-                embed.add_field(
-                    name="📋 Clan Details",
-                    value=f"**Name:** {name}\n**Tag:** {tag or 'None'}\n**Leader:** {interaction.user.mention}\n**Max Members:** 10",
-                    inline=False
-                )
-                
-                next_steps = "• Use `/clan_invite` to invite members\n• Deposit money with `/clan_deposit`\n• Start competing in events!"
-                
-                if channel_created:
-                    next_steps += "\n• Check your private clan channel for updates!"
-                
-                embed.add_field(
-                    name="🚀 Next Steps",
-                    value=next_steps,
-                    inline=False
-                )
-                
-                embed.set_footer(text="Use /clan_info to view your clan anytime")
-                
-                await interaction.response.send_message(embed=embed)
-                response_sent = True
-            else:
-                await interaction.response.send_message(
-                    "❌ Failed to create clan. Please try again later.",
-                    ephemeral=True
-                )
-                response_sent = True
-                
-        except Exception as e:
-            print(f"Error in clan_create: {e}")
-            # Only send error response if we haven't already sent one
-            if not response_sent:
-                try:
+                # Validate clan name
+                if len(name) < 3 or len(name) > 30:
                     await interaction.response.send_message(
-                        "❌ An error occurred while creating the clan!",
+                        "❌ Clan name must be between 3 and 30 characters!",
                         ephemeral=True
                     )
-                except discord.errors.InteractionResponded:
-                    # If interaction was already responded to, use followup
-                    await interaction.followup.send(
-                        "❌ An error occurred while creating the clan!",
+                    response_sent = True
+                    return
+                
+                # Validate tag if provided
+                if tag:
+                    if len(tag) < 2 or len(tag) > 5:
+                        await interaction.response.send_message(
+                            "❌ Clan tag must be between 2 and 5 characters!",
+                            ephemeral=True
+                        )
+                        response_sent = True
+                        return
+                    tag = tag.upper()
+                
+                # Check if clan name already exists
+                clans_ref = clan_system.db_ref.child('clans')
+                all_clans = clans_ref.get() or {}
+                
+                for clan_id, clan_data in all_clans.items():
+                    if isinstance(clan_data, dict):
+                        if clan_data.get('name', '').lower() == name.lower():
+                            await interaction.response.send_message(
+                                f"❌ Clan name '{name}' is already taken!",
+                                ephemeral=True
+                            )
+                            response_sent = True
+                            return
+                        if tag and clan_data.get('tag', '').upper() == tag:
+                            await interaction.response.send_message(
+                                f"❌ Clan tag '{tag}' is already taken!",
+                                ephemeral=True
+                            )
+                            response_sent = True
+                            return
+                
+                # Create clan
+                clan_id = str(uuid.uuid4())
+                clan_data = {
+                    'name': name,
+                    'tag': tag or '',
+                    'description': f"Welcome to {name}!",
+                    'leader': str(user_id),
+                    'officers': [],
+                    'created_at': datetime.utcnow().isoformat(),
+                    'last_active': datetime.utcnow().isoformat(),
+                    'members': {
+                        str(user_id): {
+                            'role': 'leader',
+                            'joined_at': datetime.utcnow().isoformat(),
+                            'contributions': {
+                                'total_deposited': 0,
+                                'weekly_deposits': 0,
+                                'last_deposit': None
+                            },
+                            'activity': {
+                                'last_seen': datetime.utcnow().isoformat(),
+                                'commands_used': 0,
+                                'event_participations': 0
+                            }
+                        }
+                    },
+                    'bank': {
+                        'balance': 0,
+                        'total_deposits': 0,
+                        'total_withdrawals': 0,
+                        'weekly_deposits': 0,
+                        'last_transaction': None
+                    },
+                    'level': {
+                        'current_level': 1,
+                        'experience': 0,
+                        'experience_to_next': 1000,
+                        'perks_unlocked': []
+                    },
+                    'stats': {
+                        'total_net_worth': 0,
+                        'member_count': 1,
+                        'max_members': 10,
+                        'events_won': 0,
+                        'missions_completed': 0,
+                        'battles_won': 0,
+                        'battles_lost': 0
+                    },
+                    'current_event': None,
+                    'missions': {
+                        'active': {},
+                        'completed': {}
+                    },
+                    'battle_data': {
+                        'current_battle': None,
+                        'battle_history': []
+                    },
+                    'settings': {
+                        'is_recruiting': True,
+                        'auto_accept_invites': False,
+                        'min_net_worth_requirement': 0,
+                        'max_daily_withdrawals': 50000,
+                        'officer_permissions': {
+                            'can_invite': True,
+                            'can_kick': False,
+                            'can_withdraw': True,
+                            'withdraw_limit': 25000
+                        }
+                    },
+                    'is_public': False  # Default to private
+                }
+                
+                if clan_system.create_clan_data(clan_id, clan_data):
+                    # Create clan channel if channels system is available
+                    channel_created = False
+                    try:
+                        if hasattr(clan_system, 'channels_system') and interaction.guild:
+                            channel = await clan_system.channels_system.create_clan_channel(
+                                interaction.guild, clan_id, name, tag
+                            )
+                            if channel:
+                                channel_created = True
+                    except Exception as e:
+                        print(f"Error creating clan channel: {e}")
+                    
+                    embed = discord.Embed(
+                        title="🛡️ Clan Created Successfully!",
+                        description=f"**{name}** has been established!",
+                        color=discord.Color.green()
+                    )
+                    
+                    embed.add_field(
+                        name="📋 Clan Details",
+                        value=f"**Name:** {name}\n**Tag:** {tag or 'None'}\n**Leader:** {interaction.user.mention}\n**Max Members:** 10",
+                        inline=False
+                    )
+                    
+                    next_steps = "• Use `/clan_invite` to invite members\n• Deposit money with `/clan_deposit`\n• Start competing in events!"
+                    
+                    if channel_created:
+                        next_steps += "\n• Check your private clan channel for updates!"
+                    
+                    embed.add_field(
+                        name="🚀 Next Steps",
+                        value=next_steps,
+                        inline=False
+                    )
+                    
+                    embed.set_footer(text="Use /clan_info to view your clan anytime")
+                    
+                    await interaction.response.send_message(embed=embed)
+                    response_sent = True
+                else:
+                    await interaction.response.send_message(
+                        "❌ Failed to create clan. Please try again later.",
                         ephemeral=True
                     )
+                    response_sent = True
+                    
+            except Exception as e:
+                print(f"Error in clan_create: {e}")
+                # Only send error response if we haven't already sent one
+                if not response_sent:
+                    try:
+                        # First try the standard response
+                        await interaction.response.send_message(
+                            "❌ An error occurred while creating the clan!",
+                            ephemeral=True
+                        )
+                    except discord.errors.InteractionResponded:
+                        # If the interaction was already responded to, use followup
+                        try:
+                            await interaction.followup.send(
+                                "❌ An error occurred while creating the clan!",
+                                ephemeral=True
+                            )
+                        except Exception as followup_error:
+                            # If followup also fails, just log it
+                            print(f"Error sending followup: {followup_error}")
+                    except Exception as interaction_error:
+                        # Handle any other interaction response errors
+                        print(f"Error responding to interaction: {interaction_error}")
+                        try:
+                            # Try using followup as a fallback
+                            await interaction.followup.send(
+                                "❌ An error occurred while creating the clan!",
+                                ephemeral=True
+                            )
+                        except Exception:
+                            # If all else fails, just log the error
+                            print("Failed to send error message to user")
 
     @bot.tree.command(name="clan_info", description="View information about your clan")
     async def clan_info(interaction: discord.Interaction):
@@ -600,15 +622,33 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
             print(f"Error in clan_info: {e}")
             if not response_sent:
                 try:
+                    # First try the standard response
                     await interaction.response.send_message(
                         "❌ An error occurred while fetching clan information!",
                         ephemeral=True
                     )
                 except discord.errors.InteractionResponded:
-                    await interaction.followup.send(
-                        "❌ An error occurred while fetching clan information!",
-                        ephemeral=True
-                    )
+                    # If the interaction was already responded to, use followup
+                    try:
+                        await interaction.followup.send(
+                            "❌ An error occurred while fetching clan information!",
+                            ephemeral=True
+                        )
+                    except Exception as followup_error:
+                        # If followup also fails, just log it
+                        print(f"Error sending followup: {followup_error}")
+                except Exception as interaction_error:
+                    # Handle any other interaction response errors
+                    print(f"Error responding to interaction: {interaction_error}")
+                    try:
+                        # Try using followup as a fallback
+                        await interaction.followup.send(
+                            "❌ An error occurred while fetching clan information!",
+                            ephemeral=True
+                        )
+                    except Exception:
+                        # If all else fails, just log the error
+                        print("Failed to send error message to user")
 
     @bot.tree.command(name="clan_invite", description="Invite a user to your clan")
     @app_commands.describe(user="User to invite to your clan")
@@ -733,10 +773,35 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
                 
         except Exception as e:
             print(f"Error in clan_invite: {e}")
-            await interaction.response.send_message(
-                "❌ An error occurred while inviting the user!",
-                ephemeral=True
-            )
+            if not response_sent:
+                try:
+                    # First try the standard response
+                    await interaction.response.send_message(
+                        "❌ An error occurred while inviting the user!",
+                        ephemeral=True
+                    )
+                except discord.errors.InteractionResponded:
+                    # If the interaction was already responded to, use followup
+                    try:
+                        await interaction.followup.send(
+                            "❌ An error occurred while inviting the user!",
+                            ephemeral=True
+                        )
+                    except Exception as followup_error:
+                        # If followup also fails, just log it
+                        print(f"Error sending followup: {followup_error}")
+                except Exception as interaction_error:
+                    # Handle any other interaction response errors
+                    print(f"Error responding to interaction: {interaction_error}")
+                    try:
+                        # Try using followup as a fallback
+                        await interaction.followup.send(
+                            "❌ An error occurred while inviting the user!",
+                            ephemeral=True
+                        )
+                    except Exception:
+                        # If all else fails, just log the error
+                        print("Failed to send error message to user")
 
     @bot.tree.command(name="clan_deposit", description="Deposit money into your clan bank")
     @app_commands.describe(amount="Amount to deposit into clan bank")
@@ -882,16 +947,33 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
             # Only send error response if we haven't already sent one
             if not response_sent:
                 try:
+                    # First try the standard response
                     await interaction.response.send_message(
                         "❌ An error occurred while depositing!",
                         ephemeral=True
                     )
                 except discord.errors.InteractionResponded:
-                    # If interaction was already responded to, use followup
-                    await interaction.followup.send(
-                        "❌ An error occurred while depositing!",
-                        ephemeral=True
-                    )
+                    # If the interaction was already responded to, use followup
+                    try:
+                        await interaction.followup.send(
+                            "❌ An error occurred while depositing!",
+                            ephemeral=True
+                        )
+                    except Exception as followup_error:
+                        # If followup also fails, just log it
+                        print(f"Error sending followup: {followup_error}")
+                except Exception as interaction_error:
+                    # Handle any other interaction response errors
+                    print(f"Error responding to interaction: {interaction_error}")
+                    try:
+                        # Try using followup as a fallback
+                        await interaction.followup.send(
+                            "❌ An error occurred while depositing!",
+                            ephemeral=True
+                        )
+                    except Exception:
+                        # If all else fails, just log the error
+                        print("Failed to send error message to user")
 
     @bot.tree.command(name="clan_withdraw", description="Withdraw money from your clan bank")
     @app_commands.describe(amount="Amount to withdraw from clan bank")

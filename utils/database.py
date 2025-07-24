@@ -29,7 +29,7 @@ class DatabaseManager:
         if self.db is None:
             raise ConnectionError("Database connection not available")
         # Return the root reference - clan system will call .child() on this
-        return self.db.reference()
+        return self.db.reference('/')
     
     def _initialize_connection(self):
         """Initialize database connection"""

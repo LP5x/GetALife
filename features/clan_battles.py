@@ -897,7 +897,7 @@ def setup_clan_battles(bot, clan_system):
             )
 
     # Prefix command versions
-    @bot.command(name="clan_challenge", aliases=["cc"])
+    @bot.command(name="clan_challenge", aliases=["cch"])
     async def clan_challenge_prefix(ctx, clan_name, battle_format, duration_hours: int):
         """Prefix version of clan challenge"""
         await ctx.send(f"Use the slash command `/clan_challenge` to challenge {clan_name} to battle!")

@@ -116,7 +116,7 @@ async def setup_all_modules(bot: commands.Bot):
             'enabled': feature_flags.get('ENABLE_FEATURE_MODULES', True),
             'critical': False,
             'modules': [
-                ('features.clan_system', 'setup_clan_system'),
+                # Do not include clan_system here as it's already loaded by clan_integration
                 ('features.nft_system', 'setup_nft_system'),
                 ('features.enhanced_games', 'setup_enhanced_games'),
                 ('features.premium_economy', 'setup_premium_economy'),
