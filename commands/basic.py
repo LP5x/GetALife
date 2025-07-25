@@ -1309,4 +1309,41 @@ def setup_basic_commands(bot):
         
         await ctx.send(embed=embed)
     
+    @bot.tree.command(name="debug_commands", description="Admin command to debug registered commands")
+    async def debug_commands_slash(interaction: discord.Interaction):
+        """Admin command to debug registered commands"""
+        if str(interaction.user.id) not in ADMIN_IDS:
+            await interaction.response.send_message("❌ You don't have permission to use this command.", ephemeral=True)
+            return
+        
+        await interaction.response.defer(ephemeral=True)
+        
+        slash_commands = bot.tree.get_commands()
+        prefix_commands = bot.commands
+        
+        embed = discord.Embed(title="🔧 Command Debug Info", color=discord.Color.blue())
+        embed.add_field(
+            name="📊 Command Counts",
+            value=f"**Slash Commands:** {len(slash_commands)}\n**Prefix Commands:** {len(prefix_commands)}",
+            inline=False
+        )
+        
+        # Show first 10 slash commands
+        slash_names = [cmd.name for cmd in slash_commands[:10]]
+        embed.add_field(
+            name="🔗 First 10 Slash Commands",
+            value="\n".join(slash_names) if slash_names else "None",
+            inline=True
+        )
+        
+        # Show first 10 prefix commands  
+        prefix_names = [cmd.name for cmd in list(prefix_commands)[:10]]
+        embed.add_field(
+            name="⚡ First 10 Prefix Commands",
+            value="\n".join(prefix_names) if prefix_names else "None",
+            inline=True
+        )
+        
+        await interaction.followup.send(embed=embed)
+    
     print("✅ Basic commands module loaded successfully")
