@@ -1274,4 +1274,39 @@ def setup_basic_commands(bot):
             show_buttons=True
         )
 
+    # Debug command for admins to check registered commands
+    @bot.command(name="debug_commands")
+    async def debug_commands(ctx):
+        """Admin command to debug registered commands"""
+        if str(ctx.author.id) not in ADMIN_IDS:
+            return
+        
+        slash_commands = bot.tree.get_commands()
+        prefix_commands = bot.commands
+        
+        embed = discord.Embed(title="🔧 Command Debug Info", color=discord.Color.blue())
+        embed.add_field(
+            name="📊 Command Counts",
+            value=f"**Slash Commands:** {len(slash_commands)}\n**Prefix Commands:** {len(prefix_commands)}",
+            inline=False
+        )
+        
+        # Show first 10 slash commands
+        slash_names = [cmd.name for cmd in slash_commands[:10]]
+        embed.add_field(
+            name="🔗 First 10 Slash Commands",
+            value="\n".join(slash_names) if slash_names else "None",
+            inline=True
+        )
+        
+        # Show first 10 prefix commands  
+        prefix_names = [cmd.name for cmd in list(prefix_commands)[:10]]
+        embed.add_field(
+            name="⚡ First 10 Prefix Commands",
+            value="\n".join(prefix_names) if prefix_names else "None",
+            inline=True
+        )
+        
+        await ctx.send(embed=embed)
+    
     print("✅ Basic commands module loaded successfully")

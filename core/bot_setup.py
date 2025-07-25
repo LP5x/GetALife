@@ -130,7 +130,6 @@ async def setup_all_modules(bot: commands.Bot):
             'critical': False,
             'modules': [
                 # Note: clan_integration provides comprehensive clan system
-                # but conflicts with individual clan modules, so it's enabled now
                 ('features.clan_integration', 'setup_complete_clan_system'),
             ]
         }
@@ -163,6 +162,9 @@ async def setup_all_modules(bot: commands.Bot):
                     module = __import__(module_path, fromlist=[setup_function_name])
                     setup_function = getattr(module, setup_function_name)
                     
+                    # Count commands before setup
+                    commands_before = len(bot.tree.get_commands())
+                    
                     # Call setup function with appropriate parameters
                     if category_name == 'core_commands':
                         setup_function(bot)
@@ -188,6 +190,11 @@ async def setup_all_modules(bot: commands.Bot):
                     elif category_name == 'clan_features':
                         setup_function(bot, db_manager.get_user_data, 
                                      db_manager.update_user_data, db_manager.db_ref)
+                    
+                    # Count commands after setup
+                    commands_after = len(bot.tree.get_commands())
+                    commands_added = commands_after - commands_before
+                    logger.info(f"  Module {module_path} added {commands_added} slash commands")
                     
                     successful_modules.append(f"{module_path}.{setup_function_name}")
                     logger.info(f"✓ Successfully loaded: {module_path}")

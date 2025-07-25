@@ -873,7 +873,7 @@ def setup_enhanced_games(bot, get_user_data_func, update_user_data_func, db_ref)
         except Exception as e:
             await ctx.send("❌ Error with lottery command!")
     
-    @bot.command(name="daily_challenge", aliases=["challenge", "daily"])
+    @bot.command(name="daily_challenge", aliases=["challenge"])
     async def daily_challenge_prefix(ctx):
         """Prefix version of daily challenge"""
         try:

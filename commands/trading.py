@@ -1268,21 +1268,5 @@ def setup_trading_commands(bot):
                 else:
                     await interaction.response.send_message("Error fetching stock data.", ephemeral=True)
 
-                    f"💼 Sold: {sale_type}\n"
-                    f"💰 Price: ${price:.2f} per share\n"
-                    f"💵 Total Value: ${value_now:,.2f}\n"
-                    f"📈 Gain/Loss: ${gain:+,.2f} ({gain_percent:+.2f}%)\n"
-                    f"💰 New Wallet: ${data['wallet']:,.2f}"
-                )
-
-    @bot.tree.command(name="portfolio", description="View your detailed stock portfolio with real-time data")
-    async def portfolio_slash(interaction: discord.Interaction):
-        """Slash version of portfolio command"""
-        await interaction.response.defer()
-        embed, view = await create_portfolio_embed_and_view(interaction.user.id)
-        if view:
-            await interaction.followup.send(embed=embed, view=view)
-        else:
-            await interaction.followup.send(embed=embed)
 
     print("✅ Trading commands module loaded successfully")
