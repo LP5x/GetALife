@@ -17,13 +17,9 @@ from utils.database import get_db_manager
 db_manager = get_db_manager()
 
 # Compatibility wrapper functions for existing code
-def get_user_data(user_id):
+async def get_user_data(user_id):
     """Compatibility wrapper for get_user_data"""
-    try:
-        loop = asyncio.get_event_loop()
-        return loop.run_until_complete(db_manager.get_user_data(user_id))
-    except RuntimeError:
-        return asyncio.run(db_manager.get_user_data(user_id))
+    return await db_manager.get_user_data(user_id)
 
 def update_user_data(user_id, user_data):
     """Compatibility wrapper for update_user_data"""
@@ -190,7 +186,7 @@ def setup_gaming_commands(bot):
     @bot.command(name="casino", aliases=["gambling", "games", "lobby", "bet"])
     async def casino_command(ctx):
         """Access the elite casino and gaming lounge with statistics dashboard and game information."""
-        data = get_user_data(ctx.author.id)
+        data = await get_user_data(ctx.author.id)
         gambling_stats = data.get("gambling", {})
         
         embed = discord.Embed(
@@ -234,7 +230,7 @@ def setup_gaming_commands(bot):
                 await ctx.send("🎰 Minimum bet is $10!")
                 return
             
-            data = get_user_data(ctx.author.id)
+            data = await get_user_data(ctx.author.id)
             if data["wallet"] < bet_amount:
                 await ctx.send(f"💸 Insufficient funds! You have ${data['wallet']:,.2f}")
                 return
@@ -335,7 +331,7 @@ def setup_gaming_commands(bot):
                 await ctx.send("❌ Prediction must be 'high' or 'low'!")
                 return
             
-            data = get_user_data(ctx.author.id)
+            data = await get_user_data(ctx.author.id)
             if data["wallet"] < bet_amount:
                 await ctx.send(f"💸 Insufficient funds! You have ${data['wallet']:,.2f}")
                 return
@@ -417,7 +413,7 @@ def setup_gaming_commands(bot):
                 await ctx.send("🎯 Minimum bet is $10!")
                 return
             
-            data = get_user_data(ctx.author.id)
+            data = await get_user_data(ctx.author.id)
             if data["wallet"] < bet_amount:
                 await ctx.send(f"💸 Insufficient funds! You have ${data['wallet']:,.2f}")
                 return
@@ -515,7 +511,7 @@ def setup_gaming_commands(bot):
                 await ctx.send("✂️ Minimum bet is $5!")
                 return
             
-            data = get_user_data(ctx.author.id)
+            data = await get_user_data(ctx.author.id)
             if data["wallet"] < bet_amount:
                 await ctx.send(f"💸 Insufficient funds! You have ${data['wallet']:,.2f}")
                 return
@@ -566,7 +562,7 @@ def setup_gaming_commands(bot):
     @bot.command(name="gambling_stats", aliases=["gamblestats", "casinostats"])
     async def gambling_stats_command(ctx):
         """Display comprehensive gambling statistics including games played, total wins/losses, and game-specific performance metrics."""
-        data = get_user_data(ctx.author.id)
+        data = await get_user_data(ctx.author.id)
         gambling_stats = data.get("gambling", {})
         
         embed = discord.Embed(
@@ -629,7 +625,7 @@ def setup_gaming_commands(bot):
                 await interaction.response.send_message("✂️ Minimum bet is $5!", ephemeral=True)
                 return
             
-            data = get_user_data(interaction.user.id)
+            data = await get_user_data(interaction.user.id)
             if data["wallet"] < bet_amount:
                 await interaction.response.send_message(f"💸 Insufficient funds! You have ${data['wallet']:,.2f}", ephemeral=True)
                 return
