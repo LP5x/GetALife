@@ -25,7 +25,7 @@ async def update_user_data(user_id, user_data):
     return await db_manager.update_user_data(user_id, user_data)
 
 # Constants from main bot
-BOT_VERSION = "3.1"
+BOT_VERSION = "4.2"
 BOT_OWNER = "LP5x"
 BOT_LEAD_DEVELOPER = "Itz-Affan"
 ADMIN_IDS = ["727786733500104715", "767963902649958400"]
