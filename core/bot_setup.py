@@ -114,6 +114,47 @@ def setup_bot_events(bot: commands.Bot):
         except:
             logger.info(f"  - Slash Commands Synced: 0 (sync failed)")
         logger.info("=" * 60)
+        
+        # FINAL COMMAND LIST SUMMARY
+        logger.info("\n" + "=" * 70)
+        logger.info("FINAL COMMAND LIST SUMMARY")
+        logger.info("=" * 70)
+        
+        # Display all slash commands
+        logger.info(f"\n📋 SLASH COMMANDS ({len(tree_commands)} total):")
+        logger.info("-" * 50)
+        if tree_commands:
+            slash_names = sorted([cmd.name for cmd in tree_commands])
+            for i, name in enumerate(slash_names, 1):
+                logger.info(f"  {i:2d}. /{name}")
+        else:
+            logger.info("  (No slash commands available)")
+        
+        # Display all prefix commands
+        logger.info(f"\n🔧 PREFIX COMMANDS ({len(prefix_commands)} total):")
+        logger.info("-" * 50)
+        if prefix_commands:
+            prefix_names = sorted([cmd.name for cmd in prefix_commands])
+            for i, name in enumerate(prefix_names, 1):
+                logger.info(f"  {i:2d}. {COMMAND_PREFIX}{name}")
+        else:
+            logger.info("  (No prefix commands available)")
+        
+        # Display sync status summary
+        logger.info(f"\n✅ SYNC STATUS:")
+        logger.info("-" * 50)
+        try:
+            sync_success_rate = (len(synced) / len(tree_commands) * 100) if tree_commands else 0
+            logger.info(f"  • Slash Commands Synced: {len(synced)}/{len(tree_commands)} ({sync_success_rate:.1f}%)")
+            if len(synced) == len(tree_commands):
+                logger.info("  • Status: ✅ All slash commands synced successfully")
+            else:
+                logger.info(f"  • Status: ⚠️  {len(tree_commands) - len(synced)} commands failed to sync")
+        except:
+            logger.info("  • Status: ❌ Sync failed completely")
+        
+        logger.info(f"\n🚀 BOT READY - {bot.user} is online with {len(bot.guilds)} guild(s)")
+        logger.info("=" * 70)
     
     @bot.event
     async def on_command_error(ctx, error):
