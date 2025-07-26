@@ -48,12 +48,72 @@ def setup_bot_events(bot: commands.Bot):
         else:
             logger.warning("Database connection test failed")
         
-        # Sync slash commands
+        # Detailed command diagnostics
+        logger.info("=" * 60)
+        logger.info("COMMAND SYNC DIAGNOSTICS")
+        logger.info("=" * 60)
+        
+        # Count and log prefix commands
+        prefix_commands = list(bot.commands)
+        logger.info(f"PREFIX COMMANDS ({len(prefix_commands)} total):")
+        if prefix_commands:
+            for cmd in sorted(prefix_commands, key=lambda x: x.name):
+                logger.info(f"  • {cmd.name} - {cmd.brief or 'No description'}")
+        else:
+            logger.info("  (No prefix commands found)")
+        
+        logger.info("-" * 40)
+        
+        # Count and log slash commands before sync
+        tree_commands = bot.tree.get_commands()
+        logger.info(f"SLASH COMMANDS DEFINED ({len(tree_commands)} total):")
+        if tree_commands:
+            for cmd in sorted(tree_commands, key=lambda x: x.name):
+                description = getattr(cmd, 'description', 'No description')
+                logger.info(f"  • {cmd.name} - {description}")
+        else:
+            logger.info("  (No slash commands defined)")
+        
+        logger.info("-" * 40)
+        
+        # Sync slash commands and log results
         try:
             synced = await bot.tree.sync()
-            logger.info(f"Synced {len(synced)} slash commands")
+            logger.info(f"SLASH COMMANDS SYNCED ({len(synced)} total):")
+            if synced:
+                for cmd in sorted(synced, key=lambda x: x.name):
+                    logger.info(f"  ✓ {cmd.name} - {cmd.description}")
+            else:
+                logger.info("  (No slash commands synced)")
+            
+            # Check for discrepancies
+            defined_count = len(tree_commands)
+            synced_count = len(synced)
+            if defined_count != synced_count:
+                logger.warning(f"SYNC MISMATCH: {defined_count} defined but only {synced_count} synced")
+                
+                # Find commands that didn't sync
+                defined_names = {cmd.name for cmd in tree_commands}
+                synced_names = {cmd.name for cmd in synced}
+                missing_commands = defined_names - synced_names
+                
+                if missing_commands:
+                    logger.warning(f"Commands that failed to sync: {', '.join(sorted(missing_commands))}")
+            else:
+                logger.info(f"✓ All {defined_count} defined slash commands synced successfully")
+                
         except Exception as e:
             logger.error(f"Failed to sync slash commands: {e}")
+        
+        logger.info("=" * 60)
+        logger.info("DEPLOYMENT SUMMARY:")
+        logger.info(f"  - Prefix Commands: {len(prefix_commands)}")
+        logger.info(f"  - Slash Commands Defined: {len(tree_commands)}")
+        try:
+            logger.info(f"  - Slash Commands Synced: {len(synced)}")
+        except:
+            logger.info(f"  - Slash Commands Synced: 0 (sync failed)")
+        logger.info("=" * 60)
     
     @bot.event
     async def on_command_error(ctx, error):
