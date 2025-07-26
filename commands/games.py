@@ -6,7 +6,7 @@ Contains casino, slots, dice, roulette, RPS commands and gambling statistics
 import discord
 from discord.ext import commands
 from discord import app_commands, ui
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 import random
 import asyncio
 
