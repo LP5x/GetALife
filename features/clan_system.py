@@ -297,7 +297,18 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
     
     clan_system = ClanSystem(bot, get_user_data_func, update_user_data_func, db_ref)
     
-    # Check if clan_create command is already registered to avoid duplicate registration
+    # Helper function for safe interaction responses
+    async def safe_interaction_response(interaction, content=None, embed=None, ephemeral=False):
+        """Safely send interaction response or followup"""
+        try:
+            if not interaction.response.is_done():
+                await interaction.response.send_message(content=content, embed=embed, ephemeral=ephemeral)
+            else:
+                await interaction.followup.send(content=content, embed=embed, ephemeral=ephemeral)
+        except Exception as e:
+            print(f"Error sending interaction response: {e}")
+    
+    # Only register commands if not already registered (avoid duplicates)
     command_names = [cmd.name for cmd in bot.tree.get_commands()]
     register_commands = "clan_create" not in command_names
     
@@ -306,38 +317,36 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
         @app_commands.describe(name="Name of the clan", tag="3-4 letter clan tag (optional)")
         async def clan_create(interaction: discord.Interaction, name: str, tag: str = None):
             """Create a new clan"""
-            response_sent = False
-            
             try:
                 user_id = interaction.user.id
                 
                 # Check if user is already in a clan
                 existing_clan_id, existing_clan = clan_system.get_user_clan(user_id)
                 if existing_clan_id:
-                    await interaction.response.send_message(
+                    await safe_interaction_response(
+                        interaction,
                         f"❌ You're already in clan '{existing_clan.get('name', 'Unknown')}'! Leave your current clan first.",
                         ephemeral=True
                     )
-                    response_sent = True
                     return
                 
                 # Validate clan name
                 if len(name) < 3 or len(name) > 30:
-                    await interaction.response.send_message(
+                    await safe_interaction_response(
+                        interaction,
                         "❌ Clan name must be between 3 and 30 characters!",
                         ephemeral=True
                     )
-                    response_sent = True
                     return
                 
                 # Validate tag if provided
                 if tag:
                     if len(tag) < 2 or len(tag) > 5:
-                        await interaction.response.send_message(
+                        await safe_interaction_response(
+                            interaction,
                             "❌ Clan tag must be between 2 and 5 characters!",
                             ephemeral=True
                         )
-                        response_sent = True
                         return
                     tag = tag.upper()
                 
@@ -348,18 +357,18 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
                 for clan_id, clan_data in all_clans.items():
                     if isinstance(clan_data, dict):
                         if clan_data.get('name', '').lower() == name.lower():
-                            await interaction.response.send_message(
+                            await safe_interaction_response(
+                                interaction,
                                 f"❌ Clan name '{name}' is already taken!",
                                 ephemeral=True
                             )
-                            response_sent = True
                             return
                         if tag and clan_data.get('tag', '').upper() == tag:
-                            await interaction.response.send_message(
+                            await safe_interaction_response(
+                                interaction,
                                 f"❌ Clan tag '{tag}' is already taken!",
                                 ephemeral=True
                             )
-                            response_sent = True
                             return
                 
                 # Create clan
@@ -472,47 +481,21 @@ def setup_clan_system(bot, get_user_data_func, update_user_data_func, db_ref):
                     
                     embed.set_footer(text="Use /clan_info to view your clan anytime")
                     
-                    await interaction.response.send_message(embed=embed)
-                    response_sent = True
+                    await safe_interaction_response(interaction, embed=embed)
                 else:
-                    await interaction.response.send_message(
+                    await safe_interaction_response(
+                        interaction,
                         "❌ Failed to create clan. Please try again later.",
                         ephemeral=True
                     )
-                    response_sent = True
                     
             except Exception as e:
                 print(f"Error in clan_create: {e}")
-                # Only send error response if we haven't already sent one
-                if not response_sent:
-                    try:
-                        # First try the standard response
-                        await interaction.response.send_message(
-                            "❌ An error occurred while creating the clan!",
-                            ephemeral=True
-                        )
-                    except discord.errors.InteractionResponded:
-                        # If the interaction was already responded to, use followup
-                        try:
-                            await interaction.followup.send(
-                                "❌ An error occurred while creating the clan!",
-                                ephemeral=True
-                            )
-                        except Exception as followup_error:
-                            # If followup also fails, just log it
-                            print(f"Error sending followup: {followup_error}")
-                    except Exception as interaction_error:
-                        # Handle any other interaction response errors
-                        print(f"Error responding to interaction: {interaction_error}")
-                        try:
-                            # Try using followup as a fallback
-                            await interaction.followup.send(
-                                "❌ An error occurred while creating the clan!",
-                                ephemeral=True
-                            )
-                        except Exception:
-                            # If all else fails, just log the error
-                            print("Failed to send error message to user")
+                await safe_interaction_response(
+                    interaction,
+                    "❌ An error occurred while creating the clan!",
+                    ephemeral=True
+                )
 
     @bot.tree.command(name="clan_info", description="View information about your clan")
     async def clan_info(interaction: discord.Interaction):

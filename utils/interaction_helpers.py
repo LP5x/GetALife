@@ -5,6 +5,7 @@ Safe handling of Discord interactions to prevent timeout and double response err
 
 import discord
 import logging
+import asyncio
 from typing import Optional, Union, Any
 from discord.ext import commands
 
@@ -215,7 +216,6 @@ class InteractionTimeout:
         
     async def __aenter__(self):
         """Automatically defer if we might take too long"""
-        import asyncio
         
         # Start a timer to auto-defer if needed
         async def auto_defer():
