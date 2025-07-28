@@ -106,16 +106,22 @@ class ClanSystem:
         }
 
     def get_clan_data(self, clan_id):
-        """Get clan data from Firebase"""
+        """Get clan data from Firebase with comprehensive error handling"""
         try:
             clan_ref = self.db_ref.child('clans').child(clan_id)
             return clan_ref.get() or {}
+        except ConnectionError as e:
+            logger.error(f"Database connection error getting clan data for {clan_id}: {e}")
+            return {}
+        except TimeoutError as e:
+            logger.error(f"Database timeout getting clan data for {clan_id}: {e}")
+            return {}
         except Exception as e:
-            print(f"Error getting clan data: {e}")
+            logger.error(f"Unexpected error getting clan data for {clan_id}: {e}")
             return {}
     
     def log_clan_action(self, clan_id, action_type, details):
-        """Log an action in the clan audit log"""
+        """Log an action in the clan audit log with error handling"""
         try:
             log_ref = self.db_ref.child('clans').child(clan_id).child('audit_log')
             log_id = str(uuid.uuid4())
@@ -125,27 +131,47 @@ class ClanSystem:
                 'timestamp': datetime.utcnow().isoformat()
             }
             log_ref.child(log_id).set(log_data)
+            return True
+        except ConnectionError as e:
+            logger.error(f"Database connection error logging clan action for {clan_id}: {e}")
+            return False
+        except TimeoutError as e:
+            logger.error(f"Database timeout logging clan action for {clan_id}: {e}")
+            return False
         except Exception as e:
-            print(f"Error logging clan action: {e}")
+            logger.error(f"Unexpected error logging clan action for {clan_id}: {e}")
+            return False
 
     def update_clan_data(self, clan_id, data):
-        """Update clan data in Firebase"""
+        """Update clan data in Firebase with comprehensive error handling"""
         try:
             clan_ref = self.db_ref.child('clans').child(clan_id)
             clan_ref.update(data)
             return True
+        except ConnectionError as e:
+            logger.error(f"Database connection error updating clan data for {clan_id}: {e}")
+            return False
+        except TimeoutError as e:
+            logger.error(f"Database timeout updating clan data for {clan_id}: {e}")
+            return False
         except Exception as e:
-            print(f"Error updating clan data: {e}")
+            logger.error(f"Unexpected error updating clan data for {clan_id}: {e}")
             return False
 
     def create_clan_data(self, clan_id, data):
-        """Create new clan data in Firebase"""
+        """Create new clan data in Firebase with comprehensive error handling"""
         try:
             clan_ref = self.db_ref.child('clans').child(clan_id)
             clan_ref.set(data)
             return True
+        except ConnectionError as e:
+            logger.error(f"Database connection error creating clan data for {clan_id}: {e}")
+            return False
+        except TimeoutError as e:
+            logger.error(f"Database timeout creating clan data for {clan_id}: {e}")
+            return False
         except Exception as e:
-            print(f"Error creating clan data: {e}")
+            logger.error(f"Unexpected error creating clan data for {clan_id}: {e}")
             return False
 
     def get_user_clan(self, user_id):
@@ -181,7 +207,7 @@ class ClanSystem:
             print(f"Error finding user clan: {e}")
             return None, None
 
-    async def calculate_clan_net_worth(self, clan_data):
+    def calculate_clan_net_worth(self, clan_data):
         """Calculate total clan net worth"""
         try:
             total_worth = 0
@@ -192,7 +218,7 @@ class ClanSystem:
             # Add all member net worth
             members = clan_data.get('members', {})
             for member_id in members:
-                user_data = await self.get_user_data(int(member_id))
+                user_data = self.get_user_data(int(member_id))
                 if user_data:
                     # Wallet + Bank
                     total_worth += user_data.get('wallet', 0)

@@ -390,6 +390,189 @@ class ErrorContext:
             return self.fallback_value if self.fallback_value is not None else default_result
         return default_result
 
+# Database operation error handling utilities
+class DatabaseErrorHandler:
+    """Specialized error handler for database operations"""
+    
+    @staticmethod
+    async def safe_get_user_data(db_manager, user_id: int, default_data: dict = None) -> dict:
+        """
+        Safely get user data with comprehensive error handling
+        
+        Args:
+            db_manager: Database manager instance
+            user_id: User ID to get data for
+            default_data: Default data to return on error
+            
+        Returns:
+            User data dict or default data on error
+        """
+        try:
+            return await db_manager.get_user_data(user_id)
+        except ConnectionError as e:
+            logger.error(f"Database connection error getting user data for {user_id}: {e}")
+            return default_data or db_manager._create_default_user_data()
+        except TimeoutError as e:
+            logger.error(f"Database timeout getting user data for {user_id}: {e}")
+            return default_data or db_manager._create_default_user_data()
+        except Exception as e:
+            logger.error(f"Unexpected error getting user data for {user_id}: {e}")
+            return default_data or db_manager._create_default_user_data()
+    
+    @staticmethod
+    async def safe_update_user_data(db_manager, user_id: int, user_data: dict) -> bool:
+        """
+        Safely update user data with comprehensive error handling
+        
+        Args:
+            db_manager: Database manager instance
+            user_id: User ID to update data for
+            user_data: User data to save
+            
+        Returns:
+            True if successful, False otherwise
+        """
+        try:
+            return await db_manager.update_user_data(user_id, user_data)
+        except ConnectionError as e:
+            logger.error(f"Database connection error updating user data for {user_id}: {e}")
+            return False
+        except TimeoutError as e:
+            logger.error(f"Database timeout updating user data for {user_id}: {e}")
+            return False
+        except Exception as e:
+            logger.error(f"Unexpected error updating user data for {user_id}: {e}")
+            return False
+    
+    @staticmethod
+    async def safe_get_guild_data(db_manager, guild_id: int, default_data: dict = None) -> dict:
+        """
+        Safely get guild data with comprehensive error handling
+        
+        Args:
+            db_manager: Database manager instance
+            guild_id: Guild ID to get data for
+            default_data: Default data to return on error
+            
+        Returns:
+            Guild data dict or default data on error
+        """
+        try:
+            return await db_manager.get_guild_data(guild_id)
+        except ConnectionError as e:
+            logger.error(f"Database connection error getting guild data for {guild_id}: {e}")
+            return default_data or db_manager._create_default_guild_data()
+        except TimeoutError as e:
+            logger.error(f"Database timeout getting guild data for {guild_id}: {e}")
+            return default_data or db_manager._create_default_guild_data()
+        except Exception as e:
+            logger.error(f"Unexpected error getting guild data for {guild_id}: {e}")
+            return default_data or db_manager._create_default_guild_data()
+    
+    @staticmethod
+    async def safe_update_guild_data(db_manager, guild_id: int, guild_data: dict) -> bool:
+        """
+        Safely update guild data with comprehensive error handling
+        
+        Args:
+            db_manager: Database manager instance
+            guild_id: Guild ID to update data for
+            guild_data: Guild data to save
+            
+        Returns:
+            True if successful, False otherwise
+        """
+        try:
+            return await db_manager.update_guild_data(guild_id, guild_data)
+        except ConnectionError as e:
+            logger.error(f"Database connection error updating guild data for {guild_id}: {e}")
+            return False
+        except TimeoutError as e:
+            logger.error(f"Database timeout updating guild data for {guild_id}: {e}")
+            return False
+        except Exception as e:
+            logger.error(f"Unexpected error updating guild data for {guild_id}: {e}")
+            return False
+    
+    @staticmethod
+    def create_database_error_embed(operation: str, user_friendly: bool = True) -> discord.Embed:
+        """
+        Create error embed for database operation failures
+        
+        Args:
+            operation: The operation that failed
+            user_friendly: Whether to show user-friendly message
+            
+        Returns:
+            Discord embed with error information
+        """
+        if user_friendly:
+            embed = discord.Embed(
+                title="⚠️ Service Temporarily Unavailable",
+                description=(
+                    "We're experiencing temporary database issues. "
+                    "Please try again in a few moments.\n\n"
+                    "If this problem persists, please contact support."
+                ),
+                color=discord.Color.orange()
+            )
+        else:
+            embed = discord.Embed(
+                title="❌ Database Error",
+                description=f"Failed to {operation}. Please try again later.",
+                color=discord.Color.red()
+            )
+        
+        embed.set_footer(text="Our team has been notified of this issue")
+        return embed
+
+# Decorator for database operations
+def handle_database_errors(operation_name: str = "database operation", 
+                          user_friendly: bool = True,
+                          return_value=None):
+    """
+    Decorator to handle database operation errors
+    
+    Args:
+        operation_name: Name of the operation for logging
+        user_friendly: Whether to show user-friendly error messages
+        return_value: Value to return on error
+    """
+    def decorator(func):
+        @functools.wraps(func)
+        async def wrapper(*args, **kwargs):
+            try:
+                return await func(*args, **kwargs)
+            except ConnectionError as e:
+                logger.error(f"Database connection error in {operation_name}: {e}")
+                if user_friendly and len(args) > 0 and hasattr(args[0], 'send'):
+                    embed = DatabaseErrorHandler.create_database_error_embed(operation_name)
+                    try:
+                        await args[0].send(embed=embed)
+                    except:
+                        pass  # Ignore send errors
+                return return_value
+            except TimeoutError as e:
+                logger.error(f"Database timeout in {operation_name}: {e}")
+                if user_friendly and len(args) > 0 and hasattr(args[0], 'send'):
+                    embed = DatabaseErrorHandler.create_database_error_embed(operation_name)
+                    try:
+                        await args[0].send(embed=embed)
+                    except:
+                        pass  # Ignore send errors
+                return return_value
+            except Exception as e:
+                logger.error(f"Unexpected error in {operation_name}: {e}")
+                if user_friendly and len(args) > 0 and hasattr(args[0], 'send'):
+                    embed = DatabaseErrorHandler.create_database_error_embed(operation_name)
+                    try:
+                        await args[0].send(embed=embed)
+                    except:
+                        pass  # Ignore send errors
+                return return_value
+        return wrapper
+    return decorator
+
 # Global error handler instance
 error_handler = None
 

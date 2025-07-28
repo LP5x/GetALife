@@ -266,7 +266,7 @@ class LootBoxSystem:
             }
         }
     
-    async def open_loot_box(self, user_id: str, box_type: str) -> List[Dict]:
+    def open_loot_box(self, user_id: str, box_type: str) -> List[Dict]:
         """Open a loot box and return NFTs"""
         if box_type not in self.loot_box_types:
             return []
@@ -353,7 +353,7 @@ class FusionSystem:
         
         return True, "Fusion possible"
     
-    async def fuse_nfts(self, user_id: str, nft_ids: List[str], recipe_type: str) -> Tuple[bool, str, Optional[Dict]]:
+    def fuse_nfts(self, user_id: str, nft_ids: List[str], recipe_type: str) -> Tuple[bool, str, Optional[Dict]]:
         """Attempt to fuse NFTs"""
         can_fuse, message = self.can_fuse(nft_ids, recipe_type)
         if not can_fuse:
@@ -659,7 +659,7 @@ def setup_nft_system(bot, get_user_data_func, update_user_data_func, db_ref):
             # Open boxes
             all_rewards = []
             for _ in range(quantity):
-                rewards = await loot_box_system.open_loot_box(user_id, box_type)
+                rewards = loot_box_system.open_loot_box(user_id, box_type)
                 all_rewards.extend(rewards)
             
             # Create result embed
@@ -753,7 +753,7 @@ def setup_nft_system(bot, get_user_data_func, update_user_data_func, db_ref):
             await update_user_data_func(user_id, user_data)
             
             # Attempt fusion
-            success, result_message, result_nft = await fusion_system.fuse_nfts(user_id, id_list, recipe)
+            success, result_message, result_nft = fusion_system.fuse_nfts(user_id, id_list, recipe)
             
             embed = discord.Embed(
                 title="⚗️ NFT Fusion",

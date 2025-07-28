@@ -381,7 +381,7 @@ class LotterySystem:
         with open(self.lottery_file, 'w') as f:
             json.dump(data, f, indent=2)
     
-    async def buy_ticket(self, user_id: int, amount: float, get_user_data_func, update_user_data_func) -> bool:
+    def buy_ticket(self, user_id: int, amount: float, get_user_data_func, update_user_data_func) -> bool:
         """Buy lottery ticket"""
         # Check minimum amount
         if amount < 100:
@@ -408,7 +408,7 @@ class LotterySystem:
         
         return True, f"Lottery ticket purchased! ${amount:,.2f} added to pot."
     
-    async def draw_winner(self, get_user_data_func, update_user_data_func):
+    def draw_winner(self, get_user_data_func, update_user_data_func):
         """Draw lottery winner"""
         lottery_data = self.load_lottery_data()
         
@@ -555,7 +555,7 @@ class DailyChallengeSystem:
         
         return challenge_data
     
-    async def check_completion(self, user_id: int, action_type: str, action_data: Dict, get_user_data_func, update_user_data_func):
+    def check_completion(self, user_id: int, action_type: str, action_data: Dict, get_user_data_func, update_user_data_func):
         """Check if user completed today's challenge"""
         challenge_data = self.get_daily_challenge()
         
@@ -668,7 +668,7 @@ def setup_enhanced_games(bot, get_user_data_func, update_user_data_func, db_ref)
                     await interaction.response.send_message("❌ Please specify amount to spend on lottery tickets!", ephemeral=True)
                     return
                 
-                success, message = await lottery_system.buy_ticket(
+                success, message = lottery_system.buy_ticket(
                     interaction.user.id, amount, get_user_data_func, update_user_data_func
                 )
                 
@@ -841,7 +841,7 @@ def setup_enhanced_games(bot, get_user_data_func, update_user_data_func, db_ref)
                 
                 bet_amount = parse_amount_helper(amount)
                 
-                success, message = await lottery_system.buy_ticket(
+                success, message = lottery_system.buy_ticket(
                     ctx.author.id, bet_amount, get_user_data_func, update_user_data_func
                 )
                 

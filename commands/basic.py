@@ -861,14 +861,30 @@ class BalanceView(ui.View):
 
 async def create_balance_embed_and_view(user_id):
     """Create balance embed and view for a user"""
-    data = await get_user_data(user_id)
-    
-    # Calculate totals
-    wallet = data.get('wallet', 0)
-    bank = data.get('bank', 0)
-    fd_value = sum(fd.get("amount", 0) for fd in data.get("fds", []) if not fd.get("isWithdrawn", False))
-    stock_value = sum(stock.get("invested", 0) for stock in data.get("stocks", {}).values())
-    net_worth = wallet + bank + fd_value + stock_value
+    try:
+        data = await get_user_data(user_id)
+        
+        # Calculate totals
+        wallet = data.get('wallet', 0)
+        bank = data.get('bank', 0)
+        fd_value = sum(fd.get("amount", 0) for fd in data.get("fds", []) if not fd.get("isWithdrawn", False))
+        stock_value = sum(stock.get("invested", 0) for stock in data.get("stocks", {}).values())
+        net_worth = wallet + bank + fd_value + stock_value
+    except ConnectionError:
+        embed = discord.Embed(
+            title="⚠️ Connection Error",
+            description="Unable to retrieve balance information. Please try again in a moment.",
+            color=discord.Color.orange()
+        )
+        return embed, None
+    except Exception as e:
+        embed = discord.Embed(
+            title="❌ Balance Error",
+            description="An error occurred while loading your balance. Please try again later.",
+            color=discord.Color.red()
+        )
+        embed.set_footer(text="If this problem persists, please contact support")
+        return embed, None
     
     # Create embed
     embed = discord.Embed(
@@ -1009,36 +1025,56 @@ def setup_basic_commands(bot):
     async def salary(ctx):
         """Claim your daily salary ($1000 base) with cumulative streak bonus ($50 per day) - 12 hour cooldown."""
         user_id = ctx.author.id
-        data = await get_user_data(user_id)
-        now = datetime.now(timezone.utc)
+        try:
+            data = await get_user_data(user_id)
+            now = datetime.now(timezone.utc)
 
-        if data['last_salary_time']:
-            try:
-                last_time = datetime.fromisoformat(data['last_salary_time'])
-                # Ensure both datetimes are timezone-naive
-                if last_time.tzinfo is not None:
-                    last_time = last_time.astimezone(timezone.utc).replace(tzinfo=None)
-                if now - last_time < timedelta(hours=12):
-                    remaining = timedelta(hours=12) - (now - last_time)
-                    await ctx.send(f"You already claimed your salary. Try again in {remaining}.")
-                    return
-                if now - last_time <= timedelta(hours=24):
-                    data['streak'] += 1
-                else:
-                    data['streak'] = 0  # Reset to 0 (broken streak)
-            except (ValueError, TypeError):
-                # If parsing fails, reset streak
-                data['streak'] = 0
-        else:
-            data['streak'] = 0  # First time claiming starts at 0
+            if data['last_salary_time']:
+                try:
+                    last_time = datetime.fromisoformat(data['last_salary_time'])
+                    # Ensure both datetimes are timezone-naive
+                    if last_time.tzinfo is not None:
+                        last_time = last_time.astimezone(timezone.utc).replace(tzinfo=None)
+                    if now - last_time < timedelta(hours=12):
+                        remaining = timedelta(hours=12) - (now - last_time)
+                        await ctx.send(f"You already claimed your salary. Try again in {remaining}.")
+                        return
+                    if now - last_time <= timedelta(hours=24):
+                        data['streak'] += 1
+                    else:
+                        data['streak'] = 0  # Reset to 0 (broken streak)
+                except (ValueError, TypeError):
+                    # If parsing fails, reset streak
+                    data['streak'] = 0
+            else:
+                data['streak'] = 0  # First time claiming starts at 0
 
-        base_salary = 1000
-        bonus = data['streak'] * 50
-        total = base_salary + bonus
-        data['wallet'] += total
-        data['last_salary_time'] = now.isoformat()
-        await update_user_data(user_id, data)
-        await ctx.send(f"You received ${total} (${base_salary} + ${bonus} streak bonus). Streak: {data['streak']} streak(s).")
+            base_salary = 1000
+            bonus = data['streak'] * 50
+            total = base_salary + bonus
+            data['wallet'] += total
+            data['last_salary_time'] = now.isoformat()
+            
+            success = await update_user_data(user_id, data)
+            if success:
+                await ctx.send(f"You received ${total} (${base_salary} + ${bonus} streak bonus). Streak: {data['streak']} streak(s).")
+            else:
+                await ctx.send("❌ Failed to process salary claim. Please try again later.")
+        except ConnectionError:
+            embed = discord.Embed(
+                title="⚠️ Connection Error",
+                description="Unable to connect to database. Please try again in a moment.",
+                color=discord.Color.orange()
+            )
+            await ctx.send(embed=embed)
+        except Exception as e:
+            embed = discord.Embed(
+                title="❌ Salary Claim Failed",
+                description="An error occurred while processing your salary claim. Please try again later.",
+                color=discord.Color.red()
+            )
+            embed.set_footer(text="If this problem persists, please contact support")
+            await ctx.send(embed=embed)
 
     @bot.tree.command(name="salary", description="Claim daily salary ($1000 base + $50 streak bonus per consecutive day) with 12h cooldown")
     async def salary_slash(interaction: discord.Interaction):

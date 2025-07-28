@@ -20,22 +20,7 @@ db_manager = get_db_manager()
 # Get API key from environment
 FINNHUB_API_KEY = os.getenv("FINNHUB_API_KEY")
 
-# Compatibility wrapper functions for existing code
-def get_user_data(user_id):
-    """Compatibility wrapper for get_user_data"""
-    try:
-        loop = asyncio.get_event_loop()
-        return loop.run_until_complete(db_manager.get_user_data(user_id))
-    except RuntimeError:
-        return asyncio.run(db_manager.get_user_data(user_id))
-
-def update_user_data(user_id, user_data):
-    """Compatibility wrapper for update_user_data"""
-    try:
-        loop = asyncio.get_event_loop()
-        return loop.run_until_complete(db_manager.update_user_data(user_id, user_data))
-    except RuntimeError:
-        return asyncio.run(db_manager.update_user_data(user_id, user_data))
+# Synchronous wrapper functions removed - using direct async calls with await
 
 # Utility function to parse amounts with k, m, b, t suffixes
 def parse_amount(amount_str):
@@ -107,7 +92,7 @@ class QuickInvestModal(ui.Modal, title='Quick Stock Investment'):
                 await interaction.response.send_message("Investment amount must be positive!", ephemeral=True)
                 return
             
-            data = get_user_data(interaction.user.id)
+            data = await db_manager.get_user_data(interaction.user.id)
             if data['wallet'] < invest_amount:
                 await interaction.response.send_message(f"Insufficient wallet balance! You have ${data['wallet']:,.2f}", ephemeral=True)
                 return
@@ -125,7 +110,7 @@ class QuickInvestModal(ui.Modal, title='Quick Stock Investment'):
                                 data['stocks'][invest_symbol] = {"invested": 0.0, "shares": 0.0}
                             data['stocks'][invest_symbol]['invested'] += invest_amount
                             data['stocks'][invest_symbol]['shares'] += shares
-                            update_user_data(interaction.user.id, data)
+                            await db_manager.update_user_data(interaction.user.id, data)
                             
                             await interaction.response.send_message(
                                 f"✅ **Investment Successful!**\n"
@@ -154,7 +139,7 @@ class QuickSellModal(ui.Modal, title='Quick Stock Sale'):
             sell_symbol = self.symbol.value.upper().strip()
             sell_amount = self.amount.value.strip()
             
-            data = get_user_data(interaction.user.id)
+            data = await db_manager.get_user_data(interaction.user.id)
             if sell_symbol not in data['stocks']:
                 await interaction.response.send_message(f"You don't own any {sell_symbol} stocks!", ephemeral=True)
                 return
@@ -234,7 +219,7 @@ class QuickSellModal(ui.Modal, title='Quick Stock Sale'):
                     if stock['shares'] <= 0.0001:
                         del data['stocks'][sell_symbol]
 
-                    update_user_data(interaction.user.id, data)
+                    await db_manager.update_user_data(interaction.user.id, data)
 
                     sale_type = "all shares" if sell_amount.lower() == 'all' else f"{shares_to_sell:.4f} shares"
                     if sell_amount.startswith('$'):
@@ -260,24 +245,36 @@ class StockInvestmentView(ui.View):
 
     @ui.button(label='🔄 Refresh Investments', style=discord.ButtonStyle.gray, emoji='♻️', row=0)
     async def refresh_investments(self, interaction: discord.Interaction, button: ui.Button):
-        if interaction.user.id != self.user_id:
-            await interaction.response.send_message("This is not your investment panel!", ephemeral=True)
-            return
-        await interaction.response.send_message("🔄 Investments refreshed!", ephemeral=True)
+        try:
+            if interaction.user.id != self.user_id:
+                await interaction.response.send_message("This is not your investment panel!", ephemeral=True)
+                return
+            await interaction.response.send_message("🔄 Investments refreshed!", ephemeral=True)
+        except Exception as e:
+            if not interaction.response.is_done():
+                await interaction.response.send_message("❌ An error occurred while refreshing. Please try again later.", ephemeral=True)
 
     @ui.button(label='💰 Quick Invest', style=discord.ButtonStyle.green, emoji='📈', row=0)
     async def quick_invest(self, interaction: discord.Interaction, button: ui.Button):
-        if interaction.user.id != self.user_id:
-            await interaction.response.send_message("This is not your investment panel!", ephemeral=True)
-            return
-        await interaction.response.send_modal(QuickInvestModal())
+        try:
+            if interaction.user.id != self.user_id:
+                await interaction.response.send_message("This is not your investment panel!", ephemeral=True)
+                return
+            await interaction.response.send_modal(QuickInvestModal())
+        except Exception as e:
+            if not interaction.response.is_done():
+                await interaction.response.send_message("❌ An error occurred while opening investment modal. Please try again later.", ephemeral=True)
 
     @ui.button(label='💸 Quick Sell', style=discord.ButtonStyle.red, emoji='📊', row=0)
     async def quick_sell(self, interaction: discord.Interaction, button: ui.Button):
-        if interaction.user.id != self.user_id:
-            await interaction.response.send_message("This is not your investment panel!", ephemeral=True)
-            return
-        await interaction.response.send_modal(QuickSellModal())
+        try:
+            if interaction.user.id != self.user_id:
+                await interaction.response.send_message("This is not your investment panel!", ephemeral=True)
+                return
+            await interaction.response.send_modal(QuickSellModal())
+        except Exception as e:
+            if not interaction.response.is_done():
+                await interaction.response.send_message("❌ An error occurred while opening sell modal. Please try again later.", ephemeral=True)
 
 class PortfolioView(ui.View):
     def __init__(self, user_id):
@@ -286,30 +283,45 @@ class PortfolioView(ui.View):
 
     @ui.button(label='🔄 Refresh Portfolio', style=discord.ButtonStyle.gray, emoji='♻️')
     async def refresh_portfolio(self, interaction: discord.Interaction, button: ui.Button):
-        if interaction.user.id != self.user_id:
-            await interaction.response.send_message("This is not your portfolio!", ephemeral=True)
-            return
-        
-        embed, view = await create_portfolio_embed_and_view(interaction.user.id)
-        await interaction.response.edit_message(embed=embed, view=view)
+        try:
+            if interaction.user.id != self.user_id:
+                await interaction.response.send_message("This is not your portfolio!", ephemeral=True)
+                return
+            
+            embed, view = await create_portfolio_embed_and_view(interaction.user.id)
+            await interaction.response.edit_message(embed=embed, view=view)
+        except ConnectionError:
+            if not interaction.response.is_done():
+                await interaction.response.send_message("⚠️ Connection error. Please try again in a moment.", ephemeral=True)
+        except Exception as e:
+            if not interaction.response.is_done():
+                await interaction.response.send_message("❌ An error occurred while refreshing portfolio. Please try again later.", ephemeral=True)
 
     @ui.button(label='💸 Quick Sell', style=discord.ButtonStyle.red, emoji='📊')
     async def quick_sell_from_portfolio(self, interaction: discord.Interaction, button: ui.Button):
-        if interaction.user.id != self.user_id:
-            await interaction.response.send_message("This is not your portfolio!", ephemeral=True)
-            return
-        await interaction.response.send_modal(QuickSellModal())
+        try:
+            if interaction.user.id != self.user_id:
+                await interaction.response.send_message("This is not your portfolio!", ephemeral=True)
+                return
+            await interaction.response.send_modal(QuickSellModal())
+        except Exception as e:
+            if not interaction.response.is_done():
+                await interaction.response.send_message("❌ An error occurred while opening sell modal. Please try again later.", ephemeral=True)
 
     @ui.button(label='💰 Quick Invest', style=discord.ButtonStyle.green, emoji='📈')
     async def quick_invest_from_portfolio(self, interaction: discord.Interaction, button: ui.Button):
-        if interaction.user.id != self.user_id:
-            await interaction.response.send_message("This is not your portfolio!", ephemeral=True)
-            return
-        await interaction.response.send_modal(QuickInvestModal())
+        try:
+            if interaction.user.id != self.user_id:
+                await interaction.response.send_message("This is not your portfolio!", ephemeral=True)
+                return
+            await interaction.response.send_modal(QuickInvestModal())
+        except Exception as e:
+            if not interaction.response.is_done():
+                await interaction.response.send_message("❌ An error occurred while opening investment modal. Please try again later.", ephemeral=True)
 
 async def create_portfolio_embed_and_view(user_id):
     """Create portfolio embed and view for a user"""
-    data = get_user_data(user_id)
+    data = await db_manager.get_user_data(user_id)
     stocks = data.get('stocks', {})
     
     if not stocks:
@@ -405,17 +417,33 @@ def setup_trading_commands(bot):
     @bot.command(aliases=['price', 'quote', 'ticker'])
     async def stock(ctx, symbol: str):
         """Get real-time stock price for any publicly traded company using live market data from financial APIs."""
-        url = f'https://finnhub.io/api/v1/quote?symbol={symbol.upper()}&token={FINNHUB_API_KEY}'
-        async with aiohttp.ClientSession() as session:
-            async with session.get(url) as resp:
-                if resp.status == 200:
-                    result = await resp.json()
-                    if result.get('c'):
-                        await ctx.send(f"Current price of {symbol.upper()}: ${result['c']}")
+        try:
+            url = f'https://finnhub.io/api/v1/quote?symbol={symbol.upper()}&token={FINNHUB_API_KEY}'
+            async with aiohttp.ClientSession() as session:
+                async with session.get(url) as resp:
+                    if resp.status == 200:
+                        result = await resp.json()
+                        if result.get('c'):
+                            await ctx.send(f"Current price of {symbol.upper()}: ${result['c']}")
+                        else:
+                            await ctx.send("Invalid stock symbol.")
                     else:
-                        await ctx.send("Invalid stock symbol.")
-                else:
-                    await ctx.send("Error fetching stock data.")
+                        await ctx.send("Error fetching stock data.")
+        except aiohttp.ClientError:
+            embed = discord.Embed(
+                title="⚠️ Network Error",
+                description="Unable to fetch stock data due to network issues. Please try again later.",
+                color=discord.Color.orange()
+            )
+            await ctx.send(embed=embed)
+        except Exception as e:
+            embed = discord.Embed(
+                title="❌ Stock Data Error",
+                description="An error occurred while fetching stock information. Please try again later.",
+                color=discord.Color.red()
+            )
+            embed.set_footer(text="If this problem persists, please contact support")
+            await ctx.send(embed=embed)
 
     @bot.command(aliases=['inv', 'buy', 'purchase', 'trade'])
     async def invest(ctx, symbol: str = None, amount: str = None):
@@ -428,7 +456,7 @@ def setup_trading_commands(bot):
                 color=discord.Color.green()
             )
             
-            data = get_user_data(ctx.author.id)
+            data = await db_manager.get_user_data(ctx.author.id)
             wallet = data.get('wallet', 0)
             
             embed.add_field(
@@ -467,48 +495,82 @@ def setup_trading_commands(bot):
             await ctx.send(f"Invalid amount format. Use numbers or k/m/b/t suffixes (e.g., 5k, 2.5m, 1b)")
             return
         
-        data = get_user_data(ctx.author.id)
-        if data['wallet'] < parsed_amount:
-            await ctx.send(f"Insufficient wallet balance. You have ${data['wallet']:,.2f}")
-            return
+        try:
+            data = await db_manager.get_user_data(ctx.author.id)
+            if data['wallet'] < parsed_amount:
+                await ctx.send(f"Insufficient wallet balance. You have ${data['wallet']:,.2f}")
+                return
 
-        url = f'https://finnhub.io/api/v1/quote?symbol={symbol.upper()}&token={FINNHUB_API_KEY}'
-        async with aiohttp.ClientSession() as session:
-            async with session.get(url) as resp:
-                if resp.status == 200:
-                    result = await resp.json()
-                    price = result.get('c')
-                    if price:
-                        data['wallet'] -= parsed_amount
-                        symbol = symbol.upper()
-                        if symbol not in data['stocks']:
-                            data['stocks'][symbol] = {"invested": 0.0, "shares": 0.0}
-                        data['stocks'][symbol]['invested'] += parsed_amount
-                        data['stocks'][symbol]['shares'] += parsed_amount / price
-                        update_user_data(ctx.author.id, data)
-                        
-                        await ctx.send(f"Invested ${parsed_amount:,.2f} in {symbol} at ${price:.2f} per share.")
+            url = f'https://finnhub.io/api/v1/quote?symbol={symbol.upper()}&token={FINNHUB_API_KEY}'
+            async with aiohttp.ClientSession() as session:
+                async with session.get(url) as resp:
+                    if resp.status == 200:
+                        result = await resp.json()
+                        price = result.get('c')
+                        if price:
+                            # Update user data
+                            data['wallet'] -= parsed_amount
+                            symbol = symbol.upper()
+                            if symbol not in data['stocks']:
+                                data['stocks'][symbol] = {"invested": 0.0, "shares": 0.0}
+                            data['stocks'][symbol]['invested'] += parsed_amount
+                            data['stocks'][symbol]['shares'] += parsed_amount / price
+                            
+                            success = await db_manager.update_user_data(ctx.author.id, data)
+                            if success:
+                                await ctx.send(f"Invested ${parsed_amount:,.2f} in {symbol} at ${price:.2f} per share.")
+                            else:
+                                await ctx.send("❌ Failed to process investment. Please try again later.")
+                        else:
+                            await ctx.send("Invalid stock symbol.")
                     else:
-                        await ctx.send("Invalid stock symbol.")
-                else:
-                    await ctx.send("Error fetching stock data.")
+                        await ctx.send("Error fetching stock data.")
+        except ConnectionError:
+            embed = discord.Embed(
+                title="⚠️ Connection Error",
+                description="Unable to connect to database. Please try again in a moment.",
+                color=discord.Color.orange()
+            )
+            await ctx.send(embed=embed)
+        except aiohttp.ClientError:
+            embed = discord.Embed(
+                title="⚠️ Network Error",
+                description="Unable to fetch stock data due to network issues. Please try again later.",
+                color=discord.Color.orange()
+            )
+            await ctx.send(embed=embed)
+        except Exception as e:
+            embed = discord.Embed(
+                title="❌ Investment Failed",
+                description="An error occurred while processing your investment. Please try again later.",
+                color=discord.Color.red()
+            )
+            embed.set_footer(text="If this problem persists, please contact support")
+            await ctx.send(embed=embed)
 
     # Add slash command versions for trading commands
     @bot.tree.command(name="stock", description="Get real-time stock price for any publicly traded company")
     @app_commands.describe(symbol="Stock symbol (e.g. AAPL, MSFT, GOOGL, TSLA)")
     async def stock_slash(interaction: discord.Interaction, symbol: str):
         """Get current stock price"""
-        url = f'https://finnhub.io/api/v1/quote?symbol={symbol.upper()}&token={FINNHUB_API_KEY}'
-        async with aiohttp.ClientSession() as session:
-            async with session.get(url) as resp:
-                if resp.status == 200:
-                    result = await resp.json()
-                    if result.get('c'):
-                        await interaction.response.send_message(f"Current price of {symbol.upper()}: ${result['c']}", ephemeral=True)
+        try:
+            url = f'https://finnhub.io/api/v1/quote?symbol={symbol.upper()}&token={FINNHUB_API_KEY}'
+            async with aiohttp.ClientSession() as session:
+                async with session.get(url) as resp:
+                    if resp.status == 200:
+                        result = await resp.json()
+                        if result.get('c'):
+                            await interaction.response.send_message(f"Current price of {symbol.upper()}: ${result['c']}", ephemeral=True)
+                        else:
+                            await interaction.response.send_message("Invalid stock symbol.", ephemeral=True)
                     else:
-                        await interaction.response.send_message("Invalid stock symbol.", ephemeral=True)
-                else:
-                    await interaction.response.send_message("Error fetching stock data.", ephemeral=True)
+                        await interaction.response.send_message("Error fetching stock data.", ephemeral=True)
+        except aiohttp.ClientError:
+            if not interaction.response.is_done():
+                await interaction.response.send_message("⚠️ Network error. Please try again later.", ephemeral=True)
+        except Exception as e:
+            if not interaction.response.is_done():
+                await interaction.response.send_message("❌ An error occurred while fetching stock data. Please try again later.", ephemeral=True)
 
     @bot.tree.command(name="invest", description="Invest in real stocks with live market prices and interactive portfolio management")
     @app_commands.describe(symbol="Stock symbol (e.g. AAPL, MSFT, GOOGL)", amount="Amount to invest (supports k/m/b/t suffixes like 5k, 2.5m)")
@@ -522,7 +584,7 @@ def setup_trading_commands(bot):
                 color=discord.Color.green()
             )
             
-            data = get_user_data(interaction.user.id)
+            data = await db_manager.get_user_data(interaction.user.id)
             wallet = data.get('wallet', 0)
             
             embed.add_field(
@@ -561,7 +623,7 @@ def setup_trading_commands(bot):
             await interaction.response.send_message(f"Invalid amount format. Use numbers or k/m/b/t suffixes (e.g., 5k, 2.5m, 1b)", ephemeral=True)
             return
         
-        data = get_user_data(interaction.user.id)
+        data = await db_manager.get_user_data(interaction.user.id)
         if data['wallet'] < parsed_amount:
             await interaction.response.send_message(f"Insufficient wallet balance. You have ${data['wallet']:,.2f}", ephemeral=True)
             return
@@ -579,7 +641,7 @@ def setup_trading_commands(bot):
                             data['stocks'][symbol] = {"invested": 0.0, "shares": 0.0}
                         data['stocks'][symbol]['invested'] += parsed_amount
                         data['stocks'][symbol]['shares'] += parsed_amount / price
-                        update_user_data(interaction.user.id, data)
+                        await db_manager.update_user_data(interaction.user.id, data)
                         
                         await interaction.response.send_message(f"Invested ${parsed_amount:,.2f} in {symbol} at ${price:.2f} per share.", ephemeral=True)
                     else:
@@ -590,11 +652,18 @@ def setup_trading_commands(bot):
     @bot.tree.command(name="portfolio", description="View detailed stock portfolio with real-time values, gains/losses, and portfolio management tools")
     async def portfolio_slash(interaction: discord.Interaction):
         """Show user's stock portfolio"""
-        embed, view = await create_portfolio_embed_and_view(interaction.user.id)
-        if view:
-            await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
-        else:
-            await interaction.response.send_message(embed=embed, ephemeral=True)
+        try:
+            embed, view = await create_portfolio_embed_and_view(interaction.user.id)
+            if view:
+                await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
+            else:
+                await interaction.response.send_message(embed=embed, ephemeral=True)
+        except ConnectionError:
+            if not interaction.response.is_done():
+                await interaction.response.send_message("⚠️ Connection error. Please try again in a moment.", ephemeral=True)
+        except Exception as e:
+            if not interaction.response.is_done():
+                await interaction.response.send_message("❌ An error occurred while loading your portfolio. Please try again later.", ephemeral=True)
 
     # Slash command versions for trading commands
     @bot.tree.command(name="sell", description="Sell stocks with flexible options: by shares, dollar amount, or sell all holdings")
@@ -602,7 +671,7 @@ def setup_trading_commands(bot):
     async def sell_slash(interaction: discord.Interaction, symbol: str, amount: str):
         """Sell stocks by shares or dollar amount via slash command"""
         symbol = symbol.upper()
-        data = get_user_data(interaction.user.id)
+        data = await db_manager.get_user_data(interaction.user.id)
 
         if symbol not in data['stocks']:
             await interaction.response.send_message(f"You don't own any {symbol} stocks!", ephemeral=True)
@@ -683,7 +752,7 @@ def setup_trading_commands(bot):
                 if stock['shares'] <= 0.0001:
                     del data['stocks'][symbol]
 
-                update_user_data(interaction.user.id, data)
+                await db_manager.update_user_data(interaction.user.id, data)
 
                 sale_type = "all shares" if amount.lower() == 'all' else f"{shares_to_sell:.4f} shares"
                 if amount.startswith('$'):
@@ -714,7 +783,7 @@ def setup_trading_commands(bot):
     @bot.tree.command(name="auto_trading", description="Access the automated trading system")
     async def auto_trading_slash(interaction: discord.Interaction):
         """Access the automated trading system"""
-        data = get_user_data(interaction.user.id)
+        data = await db_manager.get_user_data(interaction.user.id)
         auto_trading = data.get("auto_trading", {})
         
         embed = discord.Embed(
@@ -784,7 +853,7 @@ def setup_trading_commands(bot):
                 await interaction.response.send_message("❌ Budget must be positive!", ephemeral=True)
                 return
             
-            data = get_user_data(interaction.user.id)
+            data = await db_manager.get_user_data(interaction.user.id)
             if data["wallet"] < budget_val:
                 await interaction.response.send_message(f"💸 Insufficient funds! You have ${data['wallet']:,.2f}", ephemeral=True)
                 return
@@ -804,7 +873,7 @@ def setup_trading_commands(bot):
             data["wallet"] -= budget_val
             auto_trading["budget"] = auto_trading.get("budget", 0) + budget_val
             
-            update_user_data(interaction.user.id, data)
+            await db_manager.update_user_data(interaction.user.id, data)
             
             embed = discord.Embed(
                 title="✅ Strategy Added!",
@@ -828,11 +897,11 @@ def setup_trading_commands(bot):
     @bot.tree.command(name="toggle_trading", description="Enable or disable automated trading")
     async def toggle_trading_slash(interaction: discord.Interaction):
         """Enable or disable automated trading"""
-        data = get_user_data(interaction.user.id)
+        data = await db_manager.get_user_data(interaction.user.id)
         auto_trading = data.setdefault("auto_trading", {})
         
         auto_trading["enabled"] = not auto_trading.get("enabled", False)
-        update_user_data(interaction.user.id, data)
+        await db_manager.update_user_data(interaction.user.id, data)
         
         status = "enabled" if auto_trading["enabled"] else "disabled"
         emoji = "🟢" if auto_trading["enabled"] else "🔴"
@@ -854,12 +923,12 @@ def setup_trading_commands(bot):
                 await interaction.response.send_message("❌ Take profit must be between 0% and 1000%!", ephemeral=True)
                 return
             
-            data = get_user_data(interaction.user.id)
+            data = await db_manager.get_user_data(interaction.user.id)
             auto_trading = data.setdefault("auto_trading", {})
             auto_trading["stop_loss"] = stop_loss / 100  # Convert to fraction
             auto_trading["take_profit"] = take_profit / 100  # Convert to fraction
             
-            update_user_data(interaction.user.id, data)
+            await db_manager.update_user_data(interaction.user.id, data)
             
             embed = discord.Embed(
                 title="✅ Risk Management Updated!",
@@ -879,7 +948,7 @@ def setup_trading_commands(bot):
     @bot.tree.command(name="sales_history", description="View your stock sales history")
     async def sales_history_slash(interaction: discord.Interaction):
         """View your stock sales history"""
-        data = get_user_data(interaction.user.id)
+        data = await db_manager.get_user_data(interaction.user.id)
         sales_history = data.get('stock_sales_history', [])
         
         if not sales_history:
@@ -928,7 +997,7 @@ def setup_trading_commands(bot):
     async def sell(ctx, symbol: str, amount_or_shares: str):
         """Sell stocks with flexible options: by shares, dollar amount ($100), or 'all' to sell everything. Tracks sales history."""
         symbol = symbol.upper()
-        data = get_user_data(ctx.author.id)
+        data = await db_manager.get_user_data(ctx.author.id)
 
         if symbol not in data['stocks']:
             await ctx.send(f"You don't own any {symbol} stocks!")
@@ -1009,7 +1078,7 @@ def setup_trading_commands(bot):
                 if stock['shares'] <= 0.0001:
                     del data['stocks'][symbol]
 
-                update_user_data(ctx.author.id, data)
+                await db_manager.update_user_data(ctx.author.id, data)
 
                 sale_type = "all shares" if amount_or_shares.lower() == 'all' else f"{shares_to_sell:.4f} shares"
                 if amount_or_shares.startswith('$'):
@@ -1037,7 +1106,7 @@ def setup_trading_commands(bot):
     @bot.command(name="auto_trading", aliases=["autotrade"])
     async def auto_trading_command(ctx):
         """Access AI-powered automated trading system with strategies, risk management, and performance tracking."""
-        data = get_user_data(ctx.author.id)
+        data = await db_manager.get_user_data(ctx.author.id)
         auto_trading = data.get("auto_trading", {})
         
         embed = discord.Embed(
@@ -1105,7 +1174,7 @@ def setup_trading_commands(bot):
                 await ctx.send("❌ Budget must be positive!")
                 return
             
-            data = get_user_data(ctx.author.id)
+            data = await db_manager.get_user_data(ctx.author.id)
             if data["wallet"] < budget_val:
                 await ctx.send(f"💸 Insufficient funds! You have ${data['wallet']:,.2f}")
                 return
@@ -1125,7 +1194,7 @@ def setup_trading_commands(bot):
             data["wallet"] -= budget_val
             auto_trading["budget"] = auto_trading.get("budget", 0) + budget_val
             
-            update_user_data(ctx.author.id, data)
+            await db_manager.update_user_data(ctx.author.id, data)
             
             embed = discord.Embed(
                 title="✅ Strategy Added!",
@@ -1149,11 +1218,11 @@ def setup_trading_commands(bot):
     @bot.command(name="toggle_trading", aliases=["toggletrade"])
     async def toggle_trading_command(ctx):
         """Enable or disable automated trading system for all strategies. Preserves strategy configurations."""
-        data = get_user_data(ctx.author.id)
+        data = await db_manager.get_user_data(ctx.author.id)
         auto_trading = data.setdefault("auto_trading", {})
         
         auto_trading["enabled"] = not auto_trading.get("enabled", False)
-        update_user_data(ctx.author.id, data)
+        await db_manager.update_user_data(ctx.author.id, data)
         
         status = "enabled" if auto_trading["enabled"] else "disabled"
         emoji = "🟢" if auto_trading["enabled"] else "🔴"
@@ -1178,12 +1247,12 @@ def setup_trading_commands(bot):
                 await ctx.send("❌ Take profit must be between 0% and 1000%!")
                 return
             
-            data = get_user_data(ctx.author.id)
+            data = await db_manager.get_user_data(ctx.author.id)
             auto_trading = data.setdefault("auto_trading", {})
             auto_trading["stop_loss"] = stop_loss_val / 100  # Convert to fraction
             auto_trading["take_profit"] = take_profit_val / 100  # Convert to fraction
             
-            update_user_data(ctx.author.id, data)
+            await db_manager.update_user_data(ctx.author.id, data)
             
             await ctx.send(f"✅ Risk management updated!\n**Stop Loss:** {stop_loss_val}%\n**Take Profit:** {take_profit_val}%")
             
@@ -1195,7 +1264,7 @@ def setup_trading_commands(bot):
     @bot.command(name="sales_history", aliases=["sold", "sales"])
     async def sales_history_command(ctx):
         """View comprehensive stock sales history with profit/loss analysis, timestamps, and trading performance metrics."""
-        data = get_user_data(ctx.author.id)
+        data = await db_manager.get_user_data(ctx.author.id)
         sales_history = data.get('stock_sales_history', [])
         
         if not sales_history:
@@ -1243,7 +1312,7 @@ def setup_trading_commands(bot):
     @bot.tree.command(name="invest_direct", description="Direct stock investment (legacy)")
     @app_commands.describe(symbol="Stock symbol", amount="Amount to invest")
     async def invest_direct_slash(interaction: discord.Interaction, symbol: str, amount: float):
-        data = get_user_data(interaction.user.id)
+        data = await db_manager.get_user_data(interaction.user.id)
         if data['wallet'] < amount:
             await interaction.response.send_message(f"Insufficient wallet balance. You have ${data['wallet']:,.2f}", ephemeral=True)
             return
@@ -1261,7 +1330,7 @@ def setup_trading_commands(bot):
                             data['stocks'][symbol] = {"invested": 0.0, "shares": 0.0}
                         data['stocks'][symbol]['invested'] += amount
                         data['stocks'][symbol]['shares'] += amount / price
-                        update_user_data(interaction.user.id, data)
+                        await db_manager.update_user_data(interaction.user.id, data)
                         await interaction.response.send_message(f"Invested ${amount:,.2f} in {symbol} at ${price:.2f} per share.")
                     else:
                         await interaction.response.send_message("Invalid stock symbol.", ephemeral=True)

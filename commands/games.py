@@ -21,13 +21,9 @@ async def get_user_data(user_id):
     """Compatibility wrapper for get_user_data"""
     return await db_manager.get_user_data(user_id)
 
-def update_user_data(user_id, user_data):
-    """Compatibility wrapper for update_user_data"""
-    try:
-        loop = asyncio.get_event_loop()
-        return loop.run_until_complete(db_manager.update_user_data(user_id, user_data))
-    except RuntimeError:
-        return asyncio.run(db_manager.update_user_data(user_id, user_data))
+async def update_user_data(user_id, user_data):
+    """Async wrapper for update_user_data"""
+    return await db_manager.update_user_data(user_id, user_data)
 
 # Utility function to parse amounts with k, m, b, t suffixes
 def parse_amount(amount_str):
@@ -186,8 +182,26 @@ def setup_gaming_commands(bot):
     @bot.command(name="casino", aliases=["gambling", "games", "lobby", "bet"])
     async def casino_command(ctx):
         """Access the elite casino and gaming lounge with statistics dashboard and game information."""
-        data = await get_user_data(ctx.author.id)
-        gambling_stats = data.get("gambling", {})
+        try:
+            data = await get_user_data(ctx.author.id)
+            gambling_stats = data.get("gambling", {})
+        except ConnectionError:
+            embed = discord.Embed(
+                title="⚠️ Connection Error",
+                description="Unable to connect to database. Please try again in a moment.",
+                color=discord.Color.orange()
+            )
+            await ctx.send(embed=embed)
+            return
+        except Exception as e:
+            embed = discord.Embed(
+                title="❌ Casino Error",
+                description="An error occurred while loading casino data. Please try again later.",
+                color=discord.Color.red()
+            )
+            embed.set_footer(text="If this problem persists, please contact support")
+            await ctx.send(embed=embed)
+            return
         
         embed = discord.Embed(
             title="🎰 Elite Casino & Gaming Lounge",
@@ -230,50 +244,71 @@ def setup_gaming_commands(bot):
                 await ctx.send("🎰 Minimum bet is $10!")
                 return
             
-            data = await get_user_data(ctx.author.id)
-            if data["wallet"] < bet_amount:
-                await ctx.send(f"💸 Insufficient funds! You have ${data['wallet']:,.2f}")
-                return
-            
-            # Slot machine logic
-            symbols = ["🍒", "🍋", "🍊", "🍇", "🔔", "💎", "7️⃣"]
-            weights = [30, 25, 20, 15, 7, 2, 1]  # Rarity weights
-            
-            reel1 = random.choices(symbols, weights=weights)[0]
-            reel2 = random.choices(symbols, weights=weights)[0]
-            reel3 = random.choices(symbols, weights=weights)[0]
-            
-            # Calculate winnings
-            if reel1 == reel2 == reel3:
-                if reel1 == "💎":
-                    multiplier = 100  # Jackpot!
-                elif reel1 == "7️⃣":
-                    multiplier = 50
-                elif reel1 == "🔔":
-                    multiplier = 20
+            try:
+                data = await get_user_data(ctx.author.id)
+                if data["wallet"] < bet_amount:
+                    await ctx.send(f"💸 Insufficient funds! You have ${data['wallet']:,.2f}")
+                    return
+                
+                # Slot machine logic
+                symbols = ["🍒", "🍋", "🍊", "🍇", "🔔", "💎", "7️⃣"]
+                weights = [30, 25, 20, 15, 7, 2, 1]  # Rarity weights
+                
+                reel1 = random.choices(symbols, weights=weights)[0]
+                reel2 = random.choices(symbols, weights=weights)[0]
+                reel3 = random.choices(symbols, weights=weights)[0]
+                
+                # Calculate winnings
+                if reel1 == reel2 == reel3:
+                    if reel1 == "💎":
+                        multiplier = 100  # Jackpot!
+                    elif reel1 == "7️⃣":
+                        multiplier = 50
+                    elif reel1 == "🔔":
+                        multiplier = 20
+                    else:
+                        multiplier = 10
+                elif reel1 == reel2 or reel2 == reel3 or reel1 == reel3:
+                    multiplier = 2  # Two matching
                 else:
-                    multiplier = 10
-            elif reel1 == reel2 or reel2 == reel3 or reel1 == reel3:
-                multiplier = 2  # Two matching
-            else:
-                multiplier = 0  # No match
-            
-            winnings = bet_amount * multiplier
-            profit = winnings - bet_amount
-            
-            # Update data
-            data["wallet"] -= bet_amount
-            data["wallet"] += winnings
-            
-            gambling_stats = data.setdefault("gambling", {})
-            gambling_stats["games_played"] = gambling_stats.get("games_played", 0) + 1
-            
-            if profit > 0:
-                gambling_stats["total_won"] = gambling_stats.get("total_won", 0) + profit
-            else:
-                gambling_stats["total_lost"] = gambling_stats.get("total_lost", 0) + bet_amount
-            
-            update_user_data(ctx.author.id, data)
+                    multiplier = 0  # No match
+                
+                winnings = bet_amount * multiplier
+                profit = winnings - bet_amount
+                
+                # Update data
+                data["wallet"] -= bet_amount
+                data["wallet"] += winnings
+                
+                gambling_stats = data.setdefault("gambling", {})
+                gambling_stats["games_played"] = gambling_stats.get("games_played", 0) + 1
+                
+                if profit > 0:
+                    gambling_stats["total_won"] = gambling_stats.get("total_won", 0) + profit
+                else:
+                    gambling_stats["total_lost"] = gambling_stats.get("total_lost", 0) + bet_amount
+                
+                success = await update_user_data(ctx.author.id, data)
+                if not success:
+                    await ctx.send("❌ Failed to process slots game. Please try again later.")
+                    return
+            except ConnectionError:
+                embed = discord.Embed(
+                    title="⚠️ Connection Error",
+                    description="Unable to connect to database. Please try again in a moment.",
+                    color=discord.Color.orange()
+                )
+                await ctx.send(embed=embed)
+                return
+            except Exception as e:
+                embed = discord.Embed(
+                    title="❌ Slots Game Error",
+                    description="An error occurred while playing slots. Please try again later.",
+                    color=discord.Color.red()
+                )
+                embed.set_footer(text="If this problem persists, please contact support")
+                await ctx.send(embed=embed)
+                return
             
             # Create result embed
             if multiplier > 0:
@@ -363,7 +398,7 @@ def setup_gaming_commands(bot):
             else:
                 gambling_stats["total_lost"] = gambling_stats.get("total_lost", 0) + bet_amount
             
-            update_user_data(ctx.author.id, data)
+            await update_user_data(ctx.author.id, data)
             
             # Create result embed
             color = discord.Color.green() if won else discord.Color.red()
@@ -461,7 +496,7 @@ def setup_gaming_commands(bot):
             else:
                 gambling_stats["total_lost"] = gambling_stats.get("total_lost", 0) + bet_amount
             
-            update_user_data(ctx.author.id, data)
+            await update_user_data(ctx.author.id, data)
             
             # Create result embed
             color = discord.Color.green() if won else discord.Color.red()
@@ -546,7 +581,7 @@ def setup_gaming_commands(bot):
             else:  # tie
                 gambling_stats["rps_ties"] = gambling_stats.get("rps_ties", 0) + 1
             
-            update_user_data(ctx.author.id, data)
+            await update_user_data(ctx.author.id, data)
             
             # Create result embed
             embed = rps_game.get_result_embed()
@@ -653,7 +688,7 @@ def setup_gaming_commands(bot):
             else:  # tie
                 gambling_stats["rps_ties"] = gambling_stats.get("rps_ties", 0) + 1
             
-            update_user_data(interaction.user.id, data)
+            await update_user_data(interaction.user.id, data)
             
             # Create result embed
             embed = rps_game.get_result_embed()
@@ -662,9 +697,14 @@ def setup_gaming_commands(bot):
             await interaction.response.send_message(embed=embed)
             
         except ValueError:
-            await interaction.response.send_message("❌ Invalid bet amount! Use numbers or k/m/b/t suffixes (e.g., 5k, 2.5m)", ephemeral=True)
+            if not interaction.response.is_done():
+                await interaction.response.send_message("❌ Invalid bet amount! Use numbers or k/m/b/t suffixes (e.g., 5k, 2.5m)", ephemeral=True)
+        except ConnectionError:
+            if not interaction.response.is_done():
+                await interaction.response.send_message("⚠️ Connection error. Please try again in a moment.", ephemeral=True)
         except Exception as e:
-            await interaction.response.send_message("❌ An error occurred while playing RPS!", ephemeral=True)
+            if not interaction.response.is_done():
+                await interaction.response.send_message("❌ An error occurred while playing RPS! Please try again later.", ephemeral=True)
 
     # Enhanced RPS-1 System
     class EnhancedRPSGame:
@@ -868,7 +908,7 @@ def setup_gaming_commands(bot):
                 return
             
             # Check if challenged user has enough funds
-            data = get_user_data(self.challenge.challenged_id)
+            data = await get_user_data(self.challenge.challenged_id)
             if data["wallet"] < self.challenge.bet_amount:
                 await interaction.response.send_message(
                     f"💸 You don't have enough funds! You need ${self.challenge.bet_amount:,.2f} but only have ${data['wallet']:,.2f}",
@@ -879,14 +919,14 @@ def setup_gaming_commands(bot):
             self.challenge.accepted = True
             
             # Deduct bets from both players
-            challenger_data = get_user_data(self.challenge.challenger_id)
-            challenged_data = get_user_data(self.challenge.challenged_id)
+            challenger_data = await get_user_data(self.challenge.challenger_id)
+            challenged_data = await get_user_data(self.challenge.challenged_id)
             
             challenger_data["wallet"] -= self.challenge.bet_amount
             challenged_data["wallet"] -= self.challenge.bet_amount
             
-            update_user_data(self.challenge.challenger_id, challenger_data)
-            update_user_data(self.challenge.challenged_id, challenged_data)
+            await update_user_data(self.challenge.challenger_id, challenger_data)
+            await update_user_data(self.challenge.challenged_id, challenged_data)
             
             # Create choice selection view
             choice_view = RPSChoiceView(self.challenge)
@@ -911,9 +951,9 @@ def setup_gaming_commands(bot):
                 return
             
             # Refund challenger
-            challenger_data = get_user_data(self.challenge.challenger_id)
+            challenger_data = await get_user_data(self.challenge.challenger_id)
             challenger_data["wallet"] += self.challenge.bet_amount
-            update_user_data(self.challenge.challenger_id, challenger_data)
+            await update_user_data(self.challenge.challenger_id, challenger_data)
             
             # Remove from active challenges
             if interaction.message.id in active_challenges:
@@ -929,9 +969,9 @@ def setup_gaming_commands(bot):
         
         async def on_timeout(self):
             """Handle timeout - refund challenger"""
-            challenger_data = get_user_data(self.challenge.challenger_id)
+            challenger_data = await get_user_data(self.challenge.challenger_id)
             challenger_data["wallet"] += self.challenge.bet_amount
-            update_user_data(self.challenge.challenger_id, challenger_data)
+            await update_user_data(self.challenge.challenger_id, challenger_data)
     
     class RPSChoiceView(ui.View):
         """Interactive view for making RPS choices in PvP"""
@@ -988,14 +1028,14 @@ def setup_gaming_commands(bot):
             
             if result["result"] == "tie":
                 # Refund both players
-                challenger_data = get_user_data(self.challenge.challenger_id)
-                challenged_data = get_user_data(self.challenge.challenged_id)
+                challenger_data = await get_user_data(self.challenge.challenger_id)
+                challenged_data = await get_user_data(self.challenge.challenged_id)
                 
                 challenger_data["wallet"] += self.challenge.bet_amount
                 challenged_data["wallet"] += self.challenge.bet_amount
                 
-                update_user_data(self.challenge.challenger_id, challenger_data)
-                update_user_data(self.challenge.challenged_id, challenged_data)
+                await update_user_data(self.challenge.challenger_id, challenger_data)
+                await update_user_data(self.challenge.challenged_id, challenged_data)
                 
                 embed = discord.Embed(
                     title="🤝 It's a Tie!",
@@ -1005,9 +1045,9 @@ def setup_gaming_commands(bot):
             else:
                 # Award winner
                 winner_id = result["winner_id"]
-                winner_data = get_user_data(winner_id)
+                winner_data = await get_user_data(winner_id)
                 winner_data["wallet"] += self.challenge.bet_amount * 2  # Winner takes the pot
-                update_user_data(winner_id, winner_data)
+                await update_user_data(winner_id, winner_data)
                 
                 winner = challenger if winner_id == self.challenge.challenger_id else challenged
                 loser = challenged if winner_id == self.challenge.challenger_id else challenger
@@ -1019,8 +1059,8 @@ def setup_gaming_commands(bot):
                 )
                 
                 # Update PvP stats
-                winner_data = get_user_data(winner_id)
-                loser_data = get_user_data(loser.id)
+                winner_data = await get_user_data(winner_id)
+                loser_data = await get_user_data(loser.id)
                 
                 winner_stats = winner_data.setdefault("rps_pvp", {})
                 loser_stats = loser_data.setdefault("rps_pvp", {})
@@ -1031,8 +1071,8 @@ def setup_gaming_commands(bot):
                 loser_stats["losses"] = loser_stats.get("losses", 0) + 1
                 loser_stats["total_lost"] = loser_stats.get("total_lost", 0) + self.challenge.bet_amount
                 
-                update_user_data(winner_id, winner_data)
-                update_user_data(loser.id, loser_data)
+                await update_user_data(winner_id, winner_data)
+                await update_user_data(loser.id, loser_data)
             
             # Show choices
             challenger_emoji = choice_emojis.get(result["challenger_choice"], result["challenger_choice"])
@@ -1105,7 +1145,7 @@ def setup_gaming_commands(bot):
                 await ctx.send("✂️ Minimum bet is $5!")
                 return
             
-            data = get_user_data(ctx.author.id)
+            data = await get_user_data(ctx.author.id)
             if data["wallet"] < bet_amount:
                 await ctx.send(f"💸 Insufficient funds! You have ${data['wallet']:,.2f}")
                 return
@@ -1155,7 +1195,7 @@ def setup_gaming_commands(bot):
             else:  # tie
                 rps1_stats["ties"] = rps1_stats.get("ties", 0) + 1
             
-            update_user_data(ctx.author.id, data)
+            await update_user_data(ctx.author.id, data)
             
             # Create result embed
             embed = rps_game.get_result_embed()
@@ -1211,20 +1251,20 @@ def setup_gaming_commands(bot):
                 return
             
             # Check challenger funds
-            challenger_data = get_user_data(ctx.author.id)
+            challenger_data = await get_user_data(ctx.author.id)
             if challenger_data["wallet"] < bet_amount:
                 await ctx.send(f"💸 You don't have enough funds! You need ${bet_amount:,.2f} but only have ${challenger_data['wallet']:,.2f}")
                 return
             
             # Check challenged user funds
-            challenged_data = get_user_data(user.id)
+            challenged_data = await get_user_data(user.id)
             if challenged_data["wallet"] < bet_amount:
                 await ctx.send(f"💸 {user.display_name} doesn't have enough funds for this bet! They need ${bet_amount:,.2f} but only have ${challenged_data['wallet']:,.2f}")
                 return
             
             # Deduct bet from challenger (will be refunded if declined/timeout)
             challenger_data["wallet"] -= bet_amount
-            update_user_data(ctx.author.id, challenger_data)
+            await update_user_data(ctx.author.id, challenger_data)
             
             # Create challenge
             challenge = RPSChallenge(ctx.author.id, user.id, bet_amount)
@@ -1269,7 +1309,7 @@ def setup_gaming_commands(bot):
     async def rps_stats_command(ctx, user: discord.Member = None):
         """View RPS statistics for yourself or another user"""
         target_user = user or ctx.author
-        data = get_user_data(target_user.id)
+        data = await get_user_data(target_user.id)
         
         # Regular RPS stats
         gambling_stats = data.get("gambling", {})
@@ -1400,7 +1440,7 @@ def setup_gaming_commands(bot):
                 await interaction.response.send_message("✂️ Minimum bet is $5!", ephemeral=True)
                 return
             
-            data = get_user_data(interaction.user.id)
+            data = await get_user_data(interaction.user.id)
             if data["wallet"] < bet_amount:
                 await interaction.response.send_message(f"💸 Insufficient funds! You have ${data['wallet']:,.2f}", ephemeral=True)
                 return
@@ -1437,7 +1477,7 @@ def setup_gaming_commands(bot):
             else:  # tie
                 rps1_stats["ties"] = rps1_stats.get("ties", 0) + 1
             
-            update_user_data(interaction.user.id, data)
+            await update_user_data(interaction.user.id, data)
             
             # Create result embed
             embed = rps_game.get_result_embed()
@@ -1469,20 +1509,20 @@ def setup_gaming_commands(bot):
                 return
             
             # Check challenger funds
-            challenger_data = get_user_data(interaction.user.id)
+            challenger_data = await get_user_data(interaction.user.id)
             if challenger_data["wallet"] < bet_amount:
                 await interaction.response.send_message(f"💸 You don't have enough funds! You need ${bet_amount:,.2f} but only have ${challenger_data['wallet']:,.2f}", ephemeral=True)
                 return
             
             # Check challenged user funds
-            challenged_data = get_user_data(user.id)
+            challenged_data = await get_user_data(user.id)
             if challenged_data["wallet"] < bet_amount:
                 await interaction.response.send_message(f"💸 {user.display_name} doesn't have enough funds for this bet! They need ${bet_amount:,.2f} but only have ${challenged_data['wallet']:,.2f}", ephemeral=True)
                 return
             
             # Deduct bet from challenger
             challenger_data["wallet"] -= bet_amount
-            update_user_data(interaction.user.id, challenger_data)
+            await update_user_data(interaction.user.id, challenger_data)
             
             # Create challenge
             challenge = RPSChallenge(interaction.user.id, user.id, bet_amount)
@@ -1529,7 +1569,7 @@ def setup_gaming_commands(bot):
     async def rps_stats_slash(interaction: discord.Interaction, user: discord.Member = None):
         """View RPS statistics via slash command"""
         target_user = user or interaction.user
-        data = get_user_data(target_user.id)
+        data = await get_user_data(target_user.id)
         
         # Regular RPS stats
         gambling_stats = data.get("gambling", {})
@@ -1627,7 +1667,7 @@ def setup_gaming_commands(bot):
     @bot.tree.command(name="casino", description="Access the elite casino and gaming lounge")
     async def casino_slash(interaction: discord.Interaction):
         """Access the elite casino and gaming lounge"""
-        data = get_user_data(interaction.user.id)
+        data = await get_user_data(interaction.user.id)
         gambling_stats = data.get("gambling", {})
         
         embed = discord.Embed(
@@ -1668,7 +1708,7 @@ def setup_gaming_commands(bot):
                 await interaction.response.send_message("🎰 Minimum bet is $10!", ephemeral=True)
                 return
             
-            data = get_user_data(interaction.user.id)
+            data = await get_user_data(interaction.user.id)
             if data["wallet"] < bet_amount:
                 await interaction.response.send_message(f"💸 Insufficient funds! You have ${data['wallet']:,.2f}", ephemeral=True)
                 return
@@ -1711,7 +1751,7 @@ def setup_gaming_commands(bot):
             else:
                 gambling_stats["total_lost"] = gambling_stats.get("total_lost", 0) + bet_amount
             
-            update_user_data(interaction.user.id, data)
+            await update_user_data(interaction.user.id, data)
             
             # Create result embed
             if multiplier > 0:
@@ -1764,7 +1804,7 @@ def setup_gaming_commands(bot):
                 await interaction.response.send_message("🎲 Minimum bet is $5!", ephemeral=True)
                 return
             
-            data = get_user_data(interaction.user.id)
+            data = await get_user_data(interaction.user.id)
             if data["wallet"] < bet_amount:
                 await interaction.response.send_message(f"💸 Insufficient funds! You have ${data['wallet']:,.2f}", ephemeral=True)
                 return
@@ -1796,7 +1836,7 @@ def setup_gaming_commands(bot):
             else:
                 gambling_stats["total_lost"] = gambling_stats.get("total_lost", 0) + bet_amount
             
-            update_user_data(interaction.user.id, data)
+            await update_user_data(interaction.user.id, data)
             
             # Create result embed
             color = discord.Color.green() if won else discord.Color.red()
@@ -1841,7 +1881,7 @@ def setup_gaming_commands(bot):
                 await interaction.response.send_message("🎯 Minimum bet is $10!", ephemeral=True)
                 return
             
-            data = get_user_data(interaction.user.id)
+            data = await get_user_data(interaction.user.id)
             if data["wallet"] < bet_amount:
                 await interaction.response.send_message(f"💸 Insufficient funds! You have ${data['wallet']:,.2f}", ephemeral=True)
                 return
@@ -1889,7 +1929,7 @@ def setup_gaming_commands(bot):
             else:
                 gambling_stats["total_lost"] = gambling_stats.get("total_lost", 0) + bet_amount
             
-            update_user_data(interaction.user.id, data)
+            await update_user_data(interaction.user.id, data)
             
             # Create result embed
             color = discord.Color.green() if won else discord.Color.red()
@@ -1927,7 +1967,7 @@ def setup_gaming_commands(bot):
     @bot.tree.command(name="gambling_stats", description="View your gambling statistics")
     async def gambling_stats_slash(interaction: discord.Interaction):
         """View your gambling statistics"""
-        data = get_user_data(interaction.user.id)
+        data = await get_user_data(interaction.user.id)
         gambling_stats = data.get("gambling", {})
         
         embed = discord.Embed(

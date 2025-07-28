@@ -56,7 +56,7 @@ class GuildBankingSystem:
             self.save_guild_data()
         return self.guild_data[guild_id]
     
-    async def deposit_to_guild(self, guild_id: str, user_id: str, amount: float) -> bool:
+    def deposit_to_guild(self, guild_id: str, user_id: str, amount: float) -> bool:
         """Deposit money to guild bank"""
         try:
             guild_data = self.get_guild_data(guild_id)
@@ -90,7 +90,7 @@ class GuildBankingSystem:
             print(f"Error depositing to guild: {e}")
             return False
     
-    async def guild_invest(self, guild_id: str, symbol: str, amount: float, price: float) -> bool:
+    def guild_invest(self, guild_id: str, symbol: str, amount: float, price: float) -> bool:
         """Invest guild funds in stocks"""
         try:
             guild_data = self.get_guild_data(guild_id)
@@ -126,7 +126,7 @@ class GuildBankingSystem:
             print(f"Error investing guild funds: {e}")
             return False
     
-    async def guild_sell(self, guild_id: str, symbol: str, shares: float, price: float) -> bool:
+    def guild_sell(self, guild_id: str, symbol: str, shares: float, price: float) -> bool:
         """Sell guild stocks"""
         try:
             guild_data = self.get_guild_data(guild_id)
@@ -200,7 +200,7 @@ class TradingContestSystem:
         with open(self.contest_data_file, 'w') as f:
             json.dump(self.contest_data, f, indent=2)
     
-    async def create_contest(self, guild_id: str, name: str, duration_days: int, entry_fee: float, prize_pool: float) -> str:
+    def create_contest(self, guild_id: str, name: str, duration_days: int, entry_fee: float, prize_pool: float) -> str:
         """Create a new trading contest"""
         try:
             contest_id = f"{guild_id}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}"
@@ -232,7 +232,7 @@ class TradingContestSystem:
             print(f"Error creating contest: {e}")
             return None
     
-    async def join_contest(self, contest_id: str, user_id: str) -> bool:
+    def join_contest(self, contest_id: str, user_id: str) -> bool:
         """Join a trading contest"""
         try:
             if contest_id not in self.contest_data:
@@ -266,7 +266,7 @@ class TradingContestSystem:
             print(f"Error joining contest: {e}")
             return False
     
-    async def contest_trade(self, contest_id: str, user_id: str, action: str, symbol: str, shares: float, price: float) -> bool:
+    def contest_trade(self, contest_id: str, user_id: str, action: str, symbol: str, shares: float, price: float) -> bool:
         """Execute a trade in contest"""
         try:
             if contest_id not in self.contest_data:
@@ -386,7 +386,7 @@ class VotingSystem:
         with open(self.vote_data_file, 'w') as f:
             json.dump(self.vote_data, f, indent=2)
     
-    async def create_vote(self, guild_id: str, creator_id: str, title: str, description: str, options: List[str], duration_hours: int = 24) -> str:
+    def create_vote(self, guild_id: str, creator_id: str, title: str, description: str, options: List[str], duration_hours: int = 24) -> str:
         """Create a new vote"""
         try:
             vote_id = f"{guild_id}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}"
@@ -414,7 +414,7 @@ class VotingSystem:
             print(f"Error creating vote: {e}")
             return None
     
-    async def cast_vote(self, vote_id: str, user_id: str, option_index: int, weight: float = 1.0) -> bool:
+    def cast_vote(self, vote_id: str, user_id: str, option_index: int, weight: float = 1.0) -> bool:
         """Cast a vote"""
         try:
             if vote_id not in self.vote_data:
@@ -514,7 +514,7 @@ class SocialInteractionSystem:
             self.save_social_data()
         return self.social_data[user_id]
     
-    async def follow_user(self, follower_id: str, target_id: str) -> bool:
+    def follow_user(self, follower_id: str, target_id: str) -> bool:
         """Follow another user"""
         try:
             if follower_id == target_id:
@@ -536,7 +536,7 @@ class SocialInteractionSystem:
             print(f"Error following user: {e}")
             return False
     
-    async def unfollow_user(self, follower_id: str, target_id: str) -> bool:
+    def unfollow_user(self, follower_id: str, target_id: str) -> bool:
         """Unfollow a user"""
         try:
             follower_profile = self.get_user_profile(follower_id)
@@ -679,7 +679,7 @@ def setup_community_features(bot, get_user_data_func, update_user_data_func, db_
                 await interaction.response.send_message("❌ Contest duration must be between 1 and 30 days.", ephemeral=True)
                 return
             
-            contest_id = await contest_system.create_contest(
+            contest_id = contest_system.create_contest(
                 str(interaction.guild_id),
                 name,
                 duration,
@@ -727,7 +727,7 @@ def setup_community_features(bot, get_user_data_func, update_user_data_func, db_
                 await interaction.response.send_message("❌ Maximum 10 options allowed.", ephemeral=True)
                 return
             
-            vote_id = await voting_system.create_vote(
+            vote_id = voting_system.create_vote(
                 str(interaction.guild_id),
                 str(interaction.user.id),
                 title,

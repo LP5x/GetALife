@@ -10,6 +10,7 @@ from functools import lru_cache
 
 from config.database import get_database
 from utils.helpers import AsyncCache
+from utils.performance_monitor import monitor_database_operation
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +53,7 @@ class DatabaseManager:
         return self.db.reference(path)
     
     # User Data Operations
+    @monitor_database_operation("get_user_data")
     async def get_user_data(self, user_id: int) -> Dict[str, Any]:
         """Get user data from Firebase with caching and error handling"""
         cache_key = f"user_{user_id}"
@@ -78,6 +80,7 @@ class DatabaseManager:
             logger.error(f"Error getting user data for {user_id}: {e}")
             return self._create_default_user_data()
     
+    @monitor_database_operation("update_user_data")
     async def update_user_data(self, user_id: int, user_data: Dict[str, Any]) -> bool:
         """Update user data in Firebase with error handling"""
         try:
@@ -95,6 +98,7 @@ class DatabaseManager:
             logger.error(f"Error updating user data for {user_id}: {e}")
             return False
     
+    @monitor_database_operation("get_all_users")
     async def get_all_users(self) -> Dict[str, Any]:
         """Get all users data with caching"""
         cache_key = "all_users"
@@ -115,6 +119,7 @@ class DatabaseManager:
             logger.error(f"Error getting all users data: {e}")
             return {}
     
+    @monitor_database_operation("save_all_users")
     async def save_all_users(self, data: Dict[str, Any]) -> bool:
         """Save all users data"""
         try:
