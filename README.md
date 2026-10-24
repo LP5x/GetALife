@@ -22,7 +22,6 @@
 ![Markdown](https://img.shields.io/badge/Markdown-5.0%25-brightgreen?logo=markdown&logoColor=white)
 ![Text](https://img.shields.io/badge/Text-0.0%25-yellow)
 
-**Total Lines of Code:** 21,962  
 **Slash Commands:** 81 synchronized  
 **Command Sync Rate:** ~90% coverage
 
