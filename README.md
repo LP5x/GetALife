@@ -8,7 +8,6 @@
 
 ![Python Version](https://img.shields.io/badge/python-3.9+-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
-![Status](https://img.shields.io/badge/status-active-brightgreen.svg)
 ![Version](https://img.shields.io/badge/Version-4.3-blue)
 ![Commands](https://img.shields.io/badge/Commands-85+-orange)
 ![Features](https://img.shields.io/badge/Features-Optimized-purple)
