@@ -1,4 +1,4 @@
-# GetAlife - depreciated btw
+# GetAlife - kinda depreciated btw
 *shit will come back trust*
 
 **The Ultimate Financial Empire Discord Bot** - Build your wealth, master the markets, and dominate the economy!
