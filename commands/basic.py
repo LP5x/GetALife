@@ -24,6 +24,58 @@ async def update_user_data(user_id, user_data):
     """Async wrapper for update_user_data"""
     return await db_manager.update_user_data(user_id, user_data)
 
+# ---- Salary logic (shared by !salary and /salary) ----
+SALARY_COOLDOWN = timedelta(hours=24)   # time between claims
+STREAK_WINDOW = timedelta(hours=48)     # claim within this long of the last one to keep the streak
+BASE_SALARY = 1000
+STREAK_BONUS = 50
+
+
+def _parse_utc(value):
+    """Parse a stored ISO timestamp into an aware UTC datetime (None if invalid)."""
+    if not value:
+        return None
+    try:
+        dt = datetime.fromisoformat(value)
+    except (ValueError, TypeError):
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def _format_remaining(delta):
+    total = max(int(delta.total_seconds()), 0)
+    h, rem = divmod(total, 3600)
+    m, s = divmod(rem, 60)
+    return f"{h}h {m}m {s}s" if h else f"{m}m {s}s"
+
+
+def process_salary_claim(data):
+    """
+    Apply a salary claim to `data` in place.
+    Returns (ok, message). If ok is False, nothing was changed.
+    """
+    now = datetime.now(timezone.utc)
+    last_time = _parse_utc(data.get('last_salary_time'))
+    streak = data.get('streak', 0) or 0
+
+    if last_time is None:
+        streak = 0                       # first claim (or unreadable timestamp)
+    else:
+        elapsed = now - last_time
+        if elapsed < SALARY_COOLDOWN:
+            return False, f"You already claimed your salary. Try again in {_format_remaining(SALARY_COOLDOWN - elapsed)}."
+        streak = streak + 1 if elapsed <= STREAK_WINDOW else 0
+
+    bonus = streak * STREAK_BONUS
+    total = BASE_SALARY + bonus
+    data['streak'] = streak
+    data['wallet'] = data.get('wallet', 0) + total
+    data['last_salary_time'] = now.isoformat()
+    return True, f"You received ${total} (${BASE_SALARY} + ${bonus} streak bonus). Streak: {streak} day(s)."
+
+
 # Constants from main bot
 BOT_VERSION = "4.2"
 BOT_OWNER = "LP5x"
@@ -201,7 +253,7 @@ class HelpView(ui.View):
         embed.add_field(
             name="💵 Core Commands",
             value=(
-                "`!salary` / `/salary` - Claim daily salary (12h cooldown, streak bonus)\n"
+                "`!salary` / `/salary` - Claim daily salary (24h cooldown, streak bonus)\n"
                 "`!balance` / `/balance` - View your complete financial dashboard\n"
                 "`!analytics` / `/analytics` - Advanced performance analytics\n"
                 "`!help` - Show this comprehensive help menu\n"
@@ -533,7 +585,7 @@ class HelpView(ui.View):
             ).add_field(
                 name="💵 Core Commands",
                 value=(
-                    "`!salary` / `/salary` - Claim your salary (12h cooldown, streak bonus)\n"
+                    "`!salary` / `/salary` - Claim your salary (24h cooldown, streak bonus)\n"
                     "`!balance` / `/balance` - Show your elite financial dashboard\n"
                     "`!analytics` / `/analytics` - Advanced performance analytics\n"
                     "`!help` - Show this comprehensive help menu\n"
@@ -1023,41 +1075,18 @@ def setup_basic_commands(bot):
 
     @bot.command(aliases=['sal', 'daily', 'claim'])
     async def salary(ctx):
-        """Claim your daily salary ($1000 base) with cumulative streak bonus ($50 per day) - 12 hour cooldown."""
+        """Claim your daily salary ($1000 base) with cumulative streak bonus ($50 per day) - 24 hour cooldown."""
         user_id = ctx.author.id
         try:
             data = await get_user_data(user_id)
-            now = datetime.now(timezone.utc)
+            ok, message = process_salary_claim(data)
+            if not ok:
+                await ctx.send(message)
+                return
 
-            if data['last_salary_time']:
-                try:
-                    last_time = datetime.fromisoformat(data['last_salary_time'])
-                    # Ensure both datetimes are timezone-naive
-                    if last_time.tzinfo is not None:
-                        last_time = last_time.astimezone(timezone.utc).replace(tzinfo=None)
-                    if now - last_time < timedelta(hours=12):
-                        remaining = timedelta(hours=12) - (now - last_time)
-                        await ctx.send(f"You already claimed your salary. Try again in {remaining}.")
-                        return
-                    if now - last_time <= timedelta(hours=24):
-                        data['streak'] += 1
-                    else:
-                        data['streak'] = 0  # Reset to 0 (broken streak)
-                except (ValueError, TypeError):
-                    # If parsing fails, reset streak
-                    data['streak'] = 0
-            else:
-                data['streak'] = 0  # First time claiming starts at 0
-
-            base_salary = 1000
-            bonus = data['streak'] * 50
-            total = base_salary + bonus
-            data['wallet'] += total
-            data['last_salary_time'] = now.isoformat()
-            
             success = await update_user_data(user_id, data)
             if success:
-                await ctx.send(f"You received ${total} (${base_salary} + ${bonus} streak bonus). Streak: {data['streak']} streak(s).")
+                await ctx.send(message)
             else:
                 await ctx.send("❌ Failed to process salary claim. Please try again later.")
         except ConnectionError:
@@ -1076,43 +1105,23 @@ def setup_basic_commands(bot):
             embed.set_footer(text="If this problem persists, please contact support")
             await ctx.send(embed=embed)
 
-    @bot.tree.command(name="salary", description="Claim daily salary ($1000 base + $50 streak bonus per consecutive day) with 12h cooldown")
+    @bot.tree.command(name="salary", description="Claim daily salary ($1000 base + $50 streak bonus per consecutive day) with 24h cooldown")
     async def salary_slash(interaction: discord.Interaction):
-        """Claim your daily salary ($1000 base) with cumulative streak bonus ($50 per day) - 12 hour cooldown."""
+        """Claim your daily salary ($1000 base) with cumulative streak bonus ($50 per day) - 24 hour cooldown."""
         from utils.interaction_helpers import InteractionTimeout, safe_respond
         async with InteractionTimeout(interaction):
             try:
                 user_id = interaction.user.id
                 data = await get_user_data(user_id)
-                now = datetime.now(timezone.utc)
+                ok, message = process_salary_claim(data)
+                if not ok:
+                    await safe_respond(interaction, content=message, ephemeral=True)
+                    return
 
-                if data['last_salary_time']:
-                    try:
-                        last_time = datetime.fromisoformat(data['last_salary_time'])
-                        # Ensure both datetimes are timezone-naive
-                        if last_time.tzinfo is not None:
-                            last_time = last_time.astimezone(timezone.utc).replace(tzinfo=None)
-                        if now - last_time < timedelta(hours=12):
-                            remaining = timedelta(hours=12) - (now - last_time)
-                            await safe_respond(interaction, content=f"You already claimed your salary. Try again in {remaining}.", ephemeral=True)
-                            return
-                        if now - last_time <= timedelta(hours=24):
-                            data['streak'] += 1
-                        else:
-                            data['streak'] = 0  # Reset to 0 (broken streak)
-                    except (ValueError, TypeError):
-                        # If parsing fails, reset streak
-                        data['streak'] = 0
+                if await update_user_data(user_id, data):
+                    await safe_respond(interaction, content=message)
                 else:
-                    data['streak'] = 0  # First time claiming starts at 0
-
-                base_salary = 1000
-                bonus = data['streak'] * 50
-                total = base_salary + bonus
-                data['wallet'] += total
-                data['last_salary_time'] = now.isoformat()
-                await update_user_data(user_id, data)
-                await safe_respond(interaction, content=f"You received ${total} (${base_salary} + ${bonus} streak bonus). Streak: {data['streak']} streak(s).")
+                    await safe_respond(interaction, content="❌ Failed to process salary claim. Please try again later.", ephemeral=True)
             except Exception as e:
                 await safe_respond(interaction, content=f"❌ Error claiming salary: {str(e)}", ephemeral=True)
 

@@ -94,6 +94,8 @@ def withdraw_single_fd(user_data, fd_index, penalty_rate=0.20):
             mature_time = datetime.fromisoformat(mature_time)
         except Exception:
             mature_time = None
+    if isinstance(mature_time, datetime) and mature_time.tzinfo is None:
+        mature_time = mature_time.replace(tzinfo=timezone.utc)
     
     # Attempt to reconstruct mature_time if missing/invalid
     if not mature_time:
@@ -227,9 +229,11 @@ async def create_fd_status_embed(user_id):
         mature_str = fd.get("matureTime")
         try:
             mature_time = datetime.fromisoformat(mature_str)
-            # Ensure both datetimes are timezone-naive
-            if mature_time.tzinfo is not None:
-                mature_time = mature_time.astimezone(timezone.utc).replace(tzinfo=None)
+            # Keep everything timezone-aware (UTC) so it can be compared with `now`
+            if mature_time.tzinfo is None:
+                mature_time = mature_time.replace(tzinfo=timezone.utc)
+            else:
+                mature_time = mature_time.astimezone(timezone.utc)
             days_left = max(0, (mature_time - now).days)
             hours_left = max(0, int((mature_time - now).total_seconds() / 3600)) % 24
             expected_payout = amount * ((1 + rate) ** duration)
@@ -712,8 +716,10 @@ def setup_banking_commands(bot):
                     mature_str = fd.get("matureTime")
                     try:
                         mature_time = datetime.fromisoformat(mature_str)
-                        if mature_time.tzinfo is not None:
-                            mature_time = mature_time.astimezone(timezone.utc).replace(tzinfo=None)
+                        if mature_time.tzinfo is None:
+                            mature_time = mature_time.replace(tzinfo=timezone.utc)
+                        else:
+                            mature_time = mature_time.astimezone(timezone.utc)
                         days_left = max(0, (mature_time - now).days)
                         status = "Matured" if now >= mature_time else f"{days_left}d left"
                         msg += f"FD#{i+1}: ${amount:.2f} | {duration}d @ {rate*100:.2f}%/d | {status}\n"
