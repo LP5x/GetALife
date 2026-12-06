@@ -141,6 +141,9 @@
 ## 🔄 Slash Commands
 
 **All commands are available as slash commands!** Simply use `/command` instead of `!command`.
+**you'll know at least if that command is being filled properly or even exists in the first place
+**slash commands are cool
+**it was a pain in the ahh to integrate commands to slash commands
 
 **Examples:**
 - `/salary` - Claim salary with modern UI
