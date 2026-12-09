@@ -107,6 +107,8 @@ GetAlife Bot is a comprehensive financial simulation bot that transforms your Di
 
 
 ---
+## Architecture Diagram
+[![lp5x/getalife](https://gitdiagram.com/lp5x/getalife/diagram.png)](https://gitdiagram.com/lp5x/getalife?utm_source=readme&utm_medium=picture)
 
 ## User Progression System
 
